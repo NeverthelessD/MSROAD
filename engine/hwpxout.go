@@ -26,6 +26,8 @@ import (
 	"image/jpeg"
 	"image/png"
 	"math"
+	"regexp"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -47,6 +49,17 @@ type hwpxBin struct {
 type hwpxPic struct {
 	bin        string
 	x, y, w, h float64 // mm (내보낼 용지 기준)
+	text       *hwpxText
+}
+
+// hwpxText: 진짜 글자로 넣는 글상자 (1.4.1)
+type hwpxText struct {
+	lines  []string
+	charPr int
+	paraPr int
+	bg     bool
+	padX   float64 // mm
+	center bool    // 위아래 가운데
 }
 
 type hwpxRect struct{ x, y, w, h float64 }
@@ -227,6 +240,7 @@ func buildHWPX(spec *PrintSpec, paper string, resolve func(id string, p int) ([]
 		return b.id
 	}
 	srcCache := map[string][]byte{}
+	hdr := newHwpxHeader()
 	pages := make([][]hwpxPic, len(spec.Pages))
 	// 여백을 정할 때 볼 자리: 악보(칸이 있는 그림)만. 쪽 번호 · 여백 글자는 원래 여백 안에 있어서 빼요.
 	type box struct {
@@ -252,6 +266,39 @@ func buildHWPX(spec *PrintSpec, paper string, resolve func(id string, p int) ([]
 			switch op.Type {
 			case "image":
 				if !validRect(op.Box) {
+					continue
+				}
+				if op.Text != nil && len(op.Text.Lines) > 0 && strings.TrimSpace(strings.Join(op.Text.Lines, "")) != "" {
+					// 글자 = 한글의 글상자 (글꼴 · 크기 · 굵기 · 색 · 정렬 · 줄 간격 그대로, 글꼴만 함초롬돋움)
+					t := op.Text
+					r := conv(rectOf(op.Box))
+					size := t.Size * k
+					if size <= 0 {
+						size = 4 * k
+					}
+					multi := len(t.Lines) > 1
+					pct := 100
+					if multi && t.Lh > 0 && t.Size > 0 {
+						pct = clampInt(int(math.Round(t.Lh/t.Size*100)), 80, 400)
+					}
+					// 한글 글꼴이 조금 더 넓을 수 있어서 글상자를 정렬 반대쪽으로 조금 넓혀요 (그래도 넘치면 자간을 줄여 한 줄 유지)
+					slack := math.Max(3, r.w*0.08)
+					switch t.Align {
+					case "right":
+						r.x -= slack
+						r.w += slack
+					case "center":
+						r.x -= slack / 2
+						r.w += slack
+					default:
+						r.w += slack
+					}
+					if t.Bg { // 흰 바탕은 원래 크기 그대로
+						r = conv(rectOf(op.Box))
+					}
+					ht := &hwpxText{lines: t.Lines, padX: t.Pad * k, bg: t.Bg, center: true,
+						charPr: hdr.charPr(size, t.Wt >= 600, t.Color), paraPr: hdr.paraPr(t.Align, pct)}
+					pages[pi] = append(pages[pi], hwpxPic{text: ht, x: r.x, y: r.y, w: r.w, h: r.h})
 					continue
 				}
 				box := rectOf(op.Box)
@@ -337,7 +384,100 @@ func buildHWPX(spec *PrintSpec, paper string, resolve func(id string, p int) ([]
 		margin = m
 	}
 	margin = math.Max(0, math.Min(30, math.Floor(margin*2)/2))
-	return writeHWPX(spec.Name, tw, th, margin, pages, bins)
+	return writeHWPX(spec.Name, tw, th, margin, pages, bins, hdr.xml())
+}
+
+// ── 머리 정보(header.xml)에 글자 모양 · 문단 모양 더하기 ──
+type hwpxHeaderB struct {
+	chars     []string
+	paras     []string
+	charIDs   map[string]int
+	paraIDs   map[string]int
+	charStart int
+	paraStart int
+}
+
+var itemCntRe = func(tag string) *regexp.Regexp {
+	return regexp.MustCompile(`<hh:` + tag + ` itemCnt="(\d+)"`)
+}
+
+func newHwpxHeader() *hwpxHeaderB {
+	h := &hwpxHeaderB{charIDs: map[string]int{}, paraIDs: map[string]int{}}
+	if m := itemCntRe("charProperties").FindSubmatch(hwpxHeader); m != nil {
+		h.charStart, _ = strconv.Atoi(string(m[1]))
+	}
+	if m := itemCntRe("paraProperties").FindSubmatch(hwpxHeader); m != nil {
+		h.paraStart, _ = strconv.Atoi(string(m[1]))
+	}
+	return h
+}
+
+var hexColor = regexp.MustCompile(`^#[0-9a-fA-F]{6}$`)
+
+// charPr: 크기(mm) · 굵게 · 색. 글꼴 = 함초롬돋움(머리 정보의 글꼴 0번, 한글이 있는 곳이면 어디나 있어요)
+func (h *hwpxHeaderB) charPr(sizeMM float64, bold bool, color string) int {
+	height := clampInt(int(math.Round(sizeMM*72/25.4*100)), 100, 409600) // 1/100 pt
+	if !hexColor.MatchString(color) {
+		color = "#1B1A2B"
+	}
+	color = strings.ToUpper(color)
+	key := fmt.Sprintf("%d|%v|%s", height, bold, color)
+	if id, ok := h.charIDs[key]; ok {
+		return id
+	}
+	id := h.charStart + len(h.chars)
+	b := ""
+	if bold {
+		b = "<hh:bold/>"
+	}
+	h.chars = append(h.chars, fmt.Sprintf(`<hh:charPr id="%d" height="%d" textColor="%s" shadeColor="none" useFontSpace="0" useKerning="0" symMark="NONE" borderFillIDRef="2">`+
+		`<hh:fontRef hangul="0" latin="0" hanja="0" japanese="0" other="0" symbol="0" user="0"/>`+
+		`<hh:ratio hangul="100" latin="100" hanja="100" japanese="100" other="100" symbol="100" user="100"/>`+
+		`<hh:spacing hangul="0" latin="0" hanja="0" japanese="0" other="0" symbol="0" user="0"/>`+
+		`<hh:relSz hangul="100" latin="100" hanja="100" japanese="100" other="100" symbol="100" user="100"/>`+
+		`<hh:offset hangul="0" latin="0" hanja="0" japanese="0" other="0" symbol="0" user="0"/>%s`+
+		`<hh:underline type="NONE" shape="SOLID" color="#000000"/><hh:strikeout shape="NONE" color="#000000"/><hh:outline type="NONE"/>`+
+		`<hh:shadow type="NONE" color="#C0C0C0" offsetX="10" offsetY="10"/></hh:charPr>`, id, height, color, b))
+	h.charIDs[key] = id
+	return id
+}
+
+// paraPr: 정렬 · 줄 간격(%) · 넘치면 자간을 줄여 한 줄 유지(SQUEEZE)
+func (h *hwpxHeaderB) paraPr(align string, pct int) int {
+	al := map[string]string{"center": "CENTER", "right": "RIGHT"}[align]
+	if al == "" {
+		al = "LEFT"
+	}
+	key := fmt.Sprintf("%s|%d", al, pct)
+	if id, ok := h.paraIDs[key]; ok {
+		return id
+	}
+	id := h.paraStart + len(h.paras)
+	margin := `<hh:margin><hc:intent value="0" unit="HWPUNIT"/><hc:left value="0" unit="HWPUNIT"/><hc:right value="0" unit="HWPUNIT"/><hc:prev value="0" unit="HWPUNIT"/><hc:next value="0" unit="HWPUNIT"/></hh:margin>`
+	ls := fmt.Sprintf(`<hh:lineSpacing type="PERCENT" value="%d" unit="HWPUNIT"/>`, pct)
+	h.paras = append(h.paras, fmt.Sprintf(`<hh:paraPr id="%d" tabPrIDRef="0" condense="0" fontLineHeight="0" snapToGrid="0" suppressLineNumbers="0" checked="0" textDir="LTR">`+
+		`<hh:align horizontal="%s" vertical="BASELINE"/><hh:heading type="NONE" idRef="0" level="0"/>`+
+		`<hh:breakSetting breakLatinWord="KEEP_WORD" breakNonLatinWord="KEEP_WORD" widowOrphan="0" keepWithNext="0" keepLines="0" pageBreakBefore="0" lineWrap="SQUEEZE"/>`+
+		`<hh:autoSpacing eAsianEng="0" eAsianNum="0"/>`+
+		`<hp:switch><hp:case hp:required-namespace="http://www.hancom.co.kr/hwpml/2016/HwpUnitChar">%s%s</hp:case><hp:default>%s%s</hp:default></hp:switch>`+
+		`<hh:border borderFillIDRef="2" offsetLeft="0" offsetRight="0" offsetTop="0" offsetBottom="0" connect="0" ignoreMargin="0"/></hh:paraPr>`,
+		id, al, margin, ls, margin, ls))
+	h.paraIDs[key] = id
+	return id
+}
+
+// xml: 더한 글자 모양 · 문단 모양을 넣은 header.xml
+func (h *hwpxHeaderB) xml() []byte {
+	s := string(hwpxHeader)
+	if len(h.chars) > 0 {
+		s = strings.Replace(s, "</hh:charProperties>", strings.Join(h.chars, "")+"</hh:charProperties>", 1)
+		s = itemCntRe("charProperties").ReplaceAllString(s, fmt.Sprintf(`<hh:charProperties itemCnt="%d"`, h.charStart+len(h.chars)))
+	}
+	if len(h.paras) > 0 {
+		s = strings.Replace(s, "</hh:paraProperties>", strings.Join(h.paras, "")+"</hh:paraProperties>", 1)
+		s = itemCntRe("paraProperties").ReplaceAllString(s, fmt.Sprintf(`<hh:paraProperties itemCnt="%d"`, h.paraStart+len(h.paras)))
+	}
+	return []byte(s)
 }
 
 func hu(mm float64) int { return int(math.Round(mm * hwpPerMM)) }
@@ -409,6 +549,13 @@ func hwpxSection(tw, th, margin float64, pages [][]hwpxPic) string {
 			}
 			x, y := hu(p.x), hu(p.y)
 			s.WriteString(`<hp:run charPrIDRef="0">`)
+			if p.text != nil {
+				id++
+				writeHwpxTextBox(&s, p, id-1, id, z, w, h, x, y)
+				s.WriteString(`</hp:run>`)
+				z++
+				continue
+			}
 			fmt.Fprintf(&s, `<hp:pic id="%d" zOrder="%d" numberingType="PICTURE" textWrap="IN_FRONT_OF_TEXT" textFlow="BOTH_SIDES" lock="0" dropcapstyle="None" href="" groupLevel="0" instid="%d" reverse="0">`, id, z, id)
 			fmt.Fprintf(&s, `<hp:offset x="0" y="0"/><hp:orgSz width="%d" height="%d"/><hp:curSz width="%d" height="%d"/><hp:flip horizontal="0" vertical="0"/>`, w, h, w, h)
 			fmt.Fprintf(&s, `<hp:rotationInfo angle="0" centerX="%d" centerY="%d" rotateimage="1"/>`, w/2, h/2)
@@ -427,7 +574,39 @@ func hwpxSection(tw, th, margin float64, pages [][]hwpxPic) string {
 	return s.String()
 }
 
-func writeHWPX(name string, tw, th, margin float64, pages [][]hwpxPic, bins []*hwpxBin) ([]byte, int, error) {
+// writeHwpxTextBox: 테두리 없는 글상자(hp:rect + hp:drawText), 종이 기준 자리
+func writeHwpxTextBox(s *strings.Builder, p hwpxPic, id, pid, z, w, h, x, y int) {
+	t := p.text
+	fmt.Fprintf(s, `<hp:rect id="%d" zOrder="%d" numberingType="NONE" textWrap="IN_FRONT_OF_TEXT" textFlow="BOTH_SIDES" lock="0" dropcapstyle="None" href="" groupLevel="0" instid="%d" ratio="0">`, id, z, id)
+	fmt.Fprintf(s, `<hp:offset x="0" y="0"/><hp:orgSz width="%d" height="%d"/><hp:curSz width="%d" height="%d"/><hp:flip horizontal="0" vertical="0"/>`, w, h, w, h)
+	fmt.Fprintf(s, `<hp:rotationInfo angle="0" centerX="%d" centerY="%d" rotateimage="1"/>`, w/2, h/2)
+	s.WriteString(`<hp:renderingInfo><hc:transMatrix e1="1" e2="0" e3="0" e4="0" e5="1" e6="0"/><hc:scaMatrix e1="1" e2="0" e3="0" e4="0" e5="1" e6="0"/><hc:rotMatrix e1="1" e2="0" e3="0" e4="0" e5="1" e6="0"/></hp:renderingInfo>`)
+	s.WriteString(`<hp:lineShape color="#000000" width="0" style="NONE" endCap="FLAT" headStyle="NORMAL" tailStyle="NORMAL" headfill="1" tailfill="1" headSz="SMALL_SMALL" tailSz="SMALL_SMALL" outlineStyle="NORMAL" alpha="0"/>`)
+	if t.bg {
+		s.WriteString(`<hc:fillBrush><hc:winBrush faceColor="#FFFFFF" hatchColor="#FFFFFF" alpha="0"/></hc:fillBrush>`)
+	}
+	s.WriteString(`<hp:shadow type="NONE" color="#B2B2B2" offsetX="0" offsetY="0" alpha="0"/>`)
+	va := "TOP"
+	if t.center {
+		va = "CENTER"
+	}
+	fmt.Fprintf(s, `<hp:drawText lastWidth="%d" name="" editable="0"><hp:subList id="" textDirection="HORIZONTAL" lineWrap="BREAK" vertAlign="%s" linkListIDRef="0" linkListNextIDRef="0" textWidth="0" textHeight="0" hasTextRef="0" hasNumRef="0">`, w, va)
+	fmt.Fprintf(s, `<hp:p id="%d" paraPrIDRef="%d" styleIDRef="0" pageBreak="0" columnBreak="0" merged="0"><hp:run charPrIDRef="%d"><hp:t>`, pid, t.paraPr, t.charPr)
+	for i, l := range t.lines {
+		if i > 0 {
+			s.WriteString(`<hp:lineBreak/>`)
+		}
+		s.WriteString(xmlEsc(strings.ReplaceAll(l, "\t", " ")))
+	}
+	pad := hu(t.padX)
+	fmt.Fprintf(s, `</hp:t></hp:run></hp:p></hp:subList><hp:textMargin left="%d" right="%d" top="0" bottom="0"/></hp:drawText>`, pad, pad)
+	fmt.Fprintf(s, `<hc:pt0 x="0" y="0"/><hc:pt1 x="%d" y="0"/><hc:pt2 x="%d" y="%d"/><hc:pt3 x="0" y="%d"/>`, w, w, h, h)
+	fmt.Fprintf(s, `<hp:sz width="%d" widthRelTo="ABSOLUTE" height="%d" heightRelTo="ABSOLUTE" protect="0"/>`, w, h)
+	fmt.Fprintf(s, `<hp:pos treatAsChar="0" affectLSpacing="0" flowWithText="0" allowOverlap="1" holdAnchorAndSO="0" vertRelTo="PAPER" horzRelTo="PAPER" vertAlign="TOP" horzAlign="LEFT" vertOffset="%d" horzOffset="%d"/>`, uint32(int32(y)), uint32(int32(x)))
+	s.WriteString(`<hp:outMargin left="0" right="0" top="0" bottom="0"/></hp:rect>`)
+}
+
+func writeHWPX(name string, tw, th, margin float64, pages [][]hwpxPic, bins []*hwpxBin, header []byte) ([]byte, int, error) {
 	title := strings.TrimSuffix(strings.TrimSuffix(name, ".hwpx"), ".pdf")
 	if strings.TrimSpace(title) == "" {
 		title = "MSROAD 악보"
@@ -455,7 +634,7 @@ func writeHWPX(name string, tw, th, margin float64, pages [][]hwpxPic, bins []*h
 		data []byte
 	}{
 		{"version.xml", []byte(xmlHead + `<hv:HCFVersion xmlns:hv="http://www.hancom.co.kr/hwpml/2011/version" tagetApplication="WORDPROCESSOR" major="5" minor="1" micro="1" buildNumber="0" os="1" xmlVersion="1.5" application="Hancom Office Hangul" appVersion="13, 0, 0, 1408 WIN32LEWindows_10"/>`)},
-		{"Contents/header.xml", hwpxHeader},
+		{"Contents/header.xml", header},
 		{"Contents/section0.xml", []byte(hwpxSection(tw, th, margin, pages))},
 		{"Preview/PrvText.txt", []byte(title)},
 		{"settings.xml", []byte(xmlHead + `<ha:HWPApplicationSetting xmlns:ha="http://www.hancom.co.kr/hwpml/2011/app" xmlns:config="urn:oasis:names:tc:opendocument:xmlns:config:1.0"><ha:CaretPosition listIDRef="0" paraIDRef="0" pos="0"/></ha:HWPApplicationSetting>`)},

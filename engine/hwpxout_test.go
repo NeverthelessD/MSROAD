@@ -195,3 +195,45 @@ func TestHWPXPortraitToA3(t *testing.T) {
 		t.Fatal("크기를 141%로 키워야 해요")
 	}
 }
+
+func TestHWPXText(t *testing.T) {
+	// 글자 = 한글 글상자(진짜 글자). 그림 파일은 만들지 않아요.
+	png1 := base64.StdEncoding.EncodeToString(pngBytes(t, halves(40, 10)))
+	spec := &PrintSpec{Name: "글자", W: 420, H: 297, Pages: []PrintPage{{Ops: []PrintOp{
+		{Type: "image", Data: png1, Box: []float64{20, 5, 180, 6}, Text: &PrintText{Lines: []string{"주일 & <예배>"}, Size: 4.2, Wt: 700, Align: "center", Color: "#1b1a2b"}},
+		{Type: "image", Data: png1, Box: []float64{150, 130, 120, 20}, Text: &PrintText{Lines: []string{"전주 후 2절부터", "후렴 2번"}, Size: 5.6, Wt: 700, Align: "center", Color: "#e5484d", Bg: true, Pad: 1.2, Lh: 7.3}},
+		{Type: "image", Data: png1, Box: []float64{30, 260, 90, 8}, Text: &PrintText{Lines: []string{"광고"}, Size: 4.2, Wt: 500, Align: "left", Color: "javascript:"}},
+	}}}}
+	doc, _, err := buildHWPX(spec, "A3", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, files := readZip(t, doc)
+	for name := range files {
+		if strings.HasPrefix(name, "BinData/") {
+			t.Fatalf("글자는 그림이 아니어야 해요: %s", name)
+		}
+	}
+	wellFormed(t, "header", files["Contents/header.xml"])
+	sec, head := string(files["Contents/section0.xml"]), string(files["Contents/header.xml"])
+	if strings.Count(sec, "<hp:rect ") != 3 || strings.Count(sec, "<hp:pic ") != 0 {
+		t.Fatal("글상자 3개")
+	}
+	if !strings.Contains(sec, "<hp:t>주일 &amp; &lt;예배&gt;</hp:t>") || !strings.Contains(sec, "<hp:t>전주 후 2절부터<hp:lineBreak/>후렴 2번</hp:t>") {
+		t.Fatal("글자 내용")
+	}
+	if strings.Count(sec, "<hc:fillBrush>") != 1 {
+		t.Fatal("흰 바탕은 하나만")
+	}
+	// 글자 모양: 4.2mm = 11.9pt 굵게, 5.6mm 빨강 굵게, 보통 (이상한 색은 기본색)
+	for _, want := range []string{`height="1191" textColor="#1B1A2B"`, `textColor="#E5484D"`, `<hh:charProperties itemCnt="10"`, `<hh:paraProperties itemCnt="23"`,
+		`horizontal="CENTER" vertical="BASELINE"/><hh:heading type="NONE" idRef="0" level="0"/><hh:breakSetting breakLatinWord="KEEP_WORD" breakNonLatinWord="KEEP_WORD" widowOrphan="0" keepWithNext="0" keepLines="0" pageBreakBefore="0" lineWrap="SQUEEZE"/>`,
+		`<hh:lineSpacing type="PERCENT" value="130" unit="HWPUNIT"/>`} {
+		if !strings.Contains(head, want) {
+			t.Fatalf("머리 정보에 %s 가 없어요", want)
+		}
+	}
+	if strings.Count(head, "<hh:bold/>") < 2 {
+		t.Fatal("굵게")
+	}
+}

@@ -2215,6 +2215,7 @@ async function textPNG(text, wMM, hMM, sizeMM, { weight = 700, color = '#1b1a2b'
   let t = text;
   while (t.length > 1 && ctx.measureText(t).width > cv.width * 0.96) t = t.slice(0, -2) + '…';
   ctx.fillText(t, cv.width / 2, cv.height / 2);
+  textPNG.last = t; // 실제로 그린 글자 (길면 … 로 줄인 것) — 한글 문서의 글상자에 써요
   return cv.toDataURL('image/png').split(',')[1];
 }
 // 여백 글자 · 글자 상자 → 300dpi 그림 (화면과 같은 줄 나누기 · 같은 자리)
@@ -2259,22 +2260,27 @@ async function buildSpec(set, pageIdx, progress) {
       } else ops.push({ type: 'image', id: s.id, p: it.ref.file, box, clip });
       if (slots && set.title) {
         const b = slots[it.slot].band;
-        ops.push({ type: 'image', data: await textPNG(titleOf(it.ref), b.w, b.h, TITLE_MM), box: [b.x, b.y, b.w, b.h] });
+        const data = await textPNG(titleOf(it.ref), b.w, b.h, TITLE_MM);
+        ops.push({ type: 'image', data, box: [b.x, b.y, b.w, b.h], text: { lines: [textPNG.last], size: TITLE_MM, wt: 700, align: 'center', color: INK } });
       }
     }
     if (slots && set.divider) for (const line of dividersOf(FL)) ops.push({ type: 'line', line, width: 0.25, gray: 0.62 });
     if (set.pageNo) {
       const c = contentOf(set);
       const y = c.y + c.h;
-      ops.push({ type: 'image', data: await textPNG(String(pi + 1), 20, H - y, PAGENO_MM, { weight: 500, color: '#77758c' }), box: [W / 2 - 10, y, 20, H - y] });
+      ops.push({ type: 'image', data: await textPNG(String(pi + 1), 20, H - y, PAGENO_MM, { weight: 500, color: '#77758c' }), box: [W / 2 - 10, y, 20, H - y],
+        text: { lines: [String(pi + 1)], size: PAGENO_MM, wt: 500, align: 'center', color: '#77758c' } });
     }
     for (const m of markLayout(set, pi)) {
-      ops.push({ type: 'image', data: await textImage({ lines: [m.text], w: m.w, h: m.h, size: m.size, wt: m.wt, align: m.align, lh: m.h }), box: [m.x, m.y, m.w, m.h] });
+      const t = { lines: [m.text], w: m.w, h: m.h, size: m.size, wt: m.wt, align: m.align, lh: m.h };
+      ops.push({ type: 'image', data: await textImage(t), box: [m.x, m.y, m.w, m.h], text: { lines: t.lines, size: t.size, wt: t.wt, align: t.align, color: INK } });
     }
     for (const tx of page.texts || []) {
       if (!(tx.t || '').trim()) continue;
       const lay = txLayout(tx, pi, set.pages.length);
-      ops.push({ type: 'image', data: await textImage({ lines: lay.lines, w: tx.w, h: lay.h, size: lay.size, wt: lay.wt, align: tx.align, color: tx.color || INK, bg: !!tx.bg, pad: TX_PAD, lh: lay.lh }), box: [tx.x, tx.y, tx.w, lay.h] });
+      const t = { lines: lay.lines, w: tx.w, h: lay.h, size: lay.size, wt: lay.wt, align: tx.align, color: tx.color || INK, bg: !!tx.bg, pad: TX_PAD, lh: lay.lh };
+      ops.push({ type: 'image', data: await textImage(t), box: [tx.x, tx.y, tx.w, lay.h],
+        text: { lines: t.lines, size: t.size, wt: t.wt, align: t.align || 'left', color: t.color, bg: t.bg, pad: t.pad, lh: t.lh } });
     }
     pages.push({ ops });
   }
@@ -2383,7 +2389,7 @@ function openHWPX() {
         </div>
       </div>
       <div class="hx-note">${scaleNote}<br>쪽 여백은 내용에 맞춰 <b>자동으로</b> 맞춰서, 보이는 배치가 그대로 들어가요.
-        악보 · 곡 제목 · 여백 글자는 한글에서 <b>그림</b>으로 들어가서 옮기거나 크기를 바꿀 수 있어요.</div>
+        악보는 <b>그림</b>으로, 곡 제목 · 쪽 번호 · 여백 글자 · 글자 상자는 <b>글자</b>로 들어가서 한글에서 바로 고칠 수 있어요.</div>
       <div class="hx-btns"><button class="btn ghost" data-hx="cancel">취소</button><button class="btn go" data-hx="go">${I.hwp}한글 문서로 저장</button></div>`;
     body.querySelector('.hx-sheet').append(pageDOM(set, Math.min(cur, set.pages.length - 1), pw / W, { static: true, q: 'thumb' }));
     body.querySelector('#hxName').addEventListener('input', (e) => { H.name = e.target.value; });

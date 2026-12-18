@@ -50,6 +50,20 @@ type PrintOp struct {
 	Line  []float64 `json:"line"` // x1, y1, x2, y2 (mm)
 	Width float64   `json:"width"`
 	Gray  float64   `json:"gray"`
+	// (1.4.1) 글자(곡 제목 · 쪽 번호 · 여백 글자 · 글자 상자)라면 그 내용. PDF 는 Data(그림)를 쓰고,
+	// 한글 문서는 이걸로 진짜 글자(글상자)를 만들어요.
+	Text *PrintText `json:"text,omitempty"`
+}
+
+type PrintText struct {
+	Lines []string `json:"lines"`
+	Size  float64  `json:"size"`  // 글자 크기 (mm)
+	Wt    int      `json:"wt"`    // 굵기 (600 이상 = 굵게)
+	Align string   `json:"align"` // left | center | right
+	Color string   `json:"color"` // #rrggbb
+	Bg    bool     `json:"bg"`    // 흰 바탕
+	Pad   float64  `json:"pad"`   // 안쪽 여백 (mm)
+	Lh    float64  `json:"lh"`    // 줄 높이 (mm)
 }
 
 const ptPerMM = 72.0 / 25.4

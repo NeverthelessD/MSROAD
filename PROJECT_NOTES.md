@@ -25,7 +25,7 @@
 
 ### 다음에 할 수 있는 일
 - [x] 실제 맥(macOS 27)에서 1.1.0 실행 확인 (2026-10-22, 사용자)
-- [ ] 1.4.0 한글로 저장(HWPX)을 사용자 컴퓨터의 한글에서 열어 확인 (A4 · A3, 여백, 그림 위치, 인쇄)
+- [ ] 1.4.1 한글로 저장(HWPX)을 사용자 컴퓨터의 한글에서 열어 확인 (A4 · A3, 여백, 그림 위치, 글상자 글자 · 줄 간격, 인쇄)
 - [ ] 1.3.5 끌어서 다른 앱에 넣기(원본 해상도)를 사용자 맥에서 확인 (카카오톡 · 키노트 · 한글 등)
 - [ ] Windows 1.3.5 끌어 넣기(원본)를 실제 Windows PC 에서 확인 (바탕 화면 · 카카오톡 · 한글)
 - [ ] 1.3.3 쪽마다 다른 틀을 사용자 맥에서 확인 (맥 빌드 서버 21/21, 맥 · Windows 출시 완료)
@@ -34,6 +34,15 @@
 - [ ] 실제 Windows PC 에서 확인: SmartScreen, Edge 앱 창, PDF 인쇄 창(Edge PDF 보기) · Ctrl+P, 탐색기 /select, 한글 경로 · OneDrive 폴더
 
 ### 작업 기록
+- 2026-12-18 v1.4.1 (맥 · Windows) — 사용자 요청: 한글로 저장할 때 **글씨로 쓴 것은 글씨로** (악보만 그림).
+  화면(buildSpec)이 글자 op 에 `text`(lines · size mm · wt · align · color · bg · pad · lh)를 함께 보냄. PDF 는 그대로 그림(data)을 쓰고,
+  한글 문서는 hwpxout.go 가 **글상자**(hp:rect + hp:drawText, 테두리 없음, 흰 바탕이면 채우기, 종이 기준 자리)로 넣음.
+  곡 제목(… 로 줄인 그대로, textPNG.last) · 쪽 번호 · 여백 글자 · 글자 상자(여러 줄 = hp:lineBreak) 모두 진짜 글자 → 한글에서 바로 고칠 수 있음.
+  글꼴 = 함초롬돋움(한글이 있으면 어디나 있음, 머리 정보 글꼴 0번), 크기 = mm→pt(×100), 굵기 600 이상 = 굵게, 색 그대로(#rrggbb 아니면 기본색).
+  글자 모양(charPr) · 문단 모양(paraPr: 정렬, 줄 간격 % = lh/size, 줄 나눔 SQUEEZE = 넘치면 자간을 줄여 한 줄 유지)은 header.xml 에 필요한 만큼 더함(같은 것은 한 번).
+  글상자는 위아래 가운데, 한글 글꼴이 조금 넓을 수 있어 정렬 반대쪽으로 8%(최소 3mm) 넓힘(흰 바탕 상자는 그대로). 그림 XML 처럼 python-hwpx 7.3.2 출력 모양을 따름.
+  확인: Go 시험(글상자 3개 · 그림 0개 · 글자 · 굵게 · 색 · 정렬 · 줄 간격 · 특수 문자), python-hwpx 스키마 · 패키지 검사 통과, 글상자를 한글 규칙대로 그려
+  PDF 와 나란히 보니 자리 · 크기 같음. 진짜 한글에서 글꼴 모양은 함초롬돋움이라 화면(Pretendard)과 조금 다름.
 - 2026-12-18 v1.4.0 (맥 · Windows) — 사용자 요청: 편집 · 인쇄 결과를 PDF 말고 **한글 문서(HWPX)**로도. 보던 배치가 깨지지 않게 여백 자동, **A4 · A3 고르기**.
   화면: 위 도구 막대 · 미리보기 머리에 '한글로 저장'(I.hwp 아이콘) → 창(openHWPX): 용지 A4/A3(기본 = 세트 용지, '(지금)' 표시), 페이지(전체/지금 쪽),
   파일 이름, 고른 용지 크기로 줄어든/커진 쪽 그림(A3 대비 71%) + "모양 그대로 크기만 71%로" 안내. 저장은 PDF 와 같은 길(saveMade: 맥 = 껍데기 저장 창,
@@ -181,7 +190,7 @@ scripts/smoke-mac.sh   (맥 전용) 실제 실행 시험 A~H · M(창 옮기기,
 scripts/ci-mac.sh      빌드 서버 진입점: 빌드 → 시험 → ci-results 브랜치에 결과(status.json · results.txt · 스크린샷 · zip · 기록) 강제 푸시
 scripts/release.sh     ci-results 가 지금 VERSION/통과인지 확인 → releases/MSROAD-<v>.zip · latest.json · dist/MSROAD.zip
 scripts/build.sh       (1.1.0 부터 쓰지 않음 — 안내만 출력)
-engine/hwpxout.go      (1.4.0) 배치 → 한글 문서(HWPX): 종이 기준 그림, 자르기 · 회전 미리 반영, A4/A3 비율 맞춤, 여백 자동. 뼈대 = engine/hwpxskel/header.xml
+engine/hwpxout.go      (1.4.0) 배치 → 한글 문서(HWPX): 종이 기준 그림 · (1.4.1) 글자는 글상자, 자르기 · 회전 미리 반영, A4/A3 비율 맞춤, 여백 자동. 뼈대 = engine/hwpxskel/header.xml
 engine/pdfout.go       (1.2.0) 배치 → PDF: JPEG 은 그대로(DCTDecode) · PNG/GIF 무손실(Flate, 투명도 SMask) · EXIF 회전 · clip(자르기/칸 밖 가림) · 같은 그림은 한 번만
 engine/sets.go         (1.2.0) 세트 Support/sets/<id>.json · 프리셋 _presets.json · /api/print/pdf → Support/print/<시각>/<이름>.pdf(최근 12개만)
                        · 껍데기 없을 때 대신: /api/print/open(미리보기 앱) · /api/print/save(osascript 저장 위치, 시험은 MSROAD_TEST_SAVE_DIR)
