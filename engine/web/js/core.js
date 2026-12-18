@@ -243,6 +243,10 @@ export function openModal(title, bodyEl, opts = {}) {
   modalClose = close;
 }
 export function closeModal() { modalClose?.(); }
+// 닫기 단추에 적힌 대로 esc 로 창을 닫아요 (글자 조합 중이면 그대로)
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && modalClose && !e.isComposing) { e.preventDefault(); e.stopImmediatePropagation(); closeModal(); }
+}, true);
 export const modalOpen = () => !!modalClose;
 
 export function confirmBox(title, html, okLabel = '확인') {

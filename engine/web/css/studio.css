@@ -426,3 +426,18 @@ body.mode-edit .seg-icons { display: none; }
 .pf-grid button.on { background: var(--panel); color: var(--text); box-shadow: 0 1px 3px rgba(0,0,0,.14); }
 .pf-sec .small-btn { align-self: flex-start; }
 .st-thumb > span .pf-tag { font-style: normal; font-size: 10px; font-weight: 800; padding: 1px 5px; border-radius: 6px; color: var(--brand); background: color-mix(in srgb, var(--brand) 12%, var(--panel)); }
+
+/* 한글 문서(HWPX)로 저장 창 (1.4.0) */
+.hx { display: flex; flex-direction: column; gap: 16px; }
+.hx-row { display: flex; gap: 16px; align-items: stretch; }
+.hx-paper { flex: none; width: 206px; min-height: 176px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px;
+  background: var(--sunken); border-radius: 14px; padding: 14px 8px; }
+.hx-paper > span { font-size: 12px; font-weight: 650; color: var(--muted); }
+.hx-sheet { position: relative; overflow: hidden; background: #fff; border-radius: 3px; box-shadow: 0 1px 2px rgba(0,0,0,.12), 0 6px 18px rgba(0,0,0,.10); transition: width .2s, height .2s; }
+.hx-sheet > * { position: absolute; left: 0; top: 0; }
+.hx-opts { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 12px; }
+.hx-note { font-size: 12.5px; line-height: 1.65; color: var(--muted); background: var(--raised); border-radius: 10px; padding: 10px 12px; }
+.hx-note b { color: var(--text); font-weight: 700; }
+.hx-btns { display: flex; justify-content: flex-end; gap: 8px; }
+.hx-btns .btn svg { margin-right: 4px; }
+@media (max-width: 640px) { .hx-row { flex-direction: column; align-items: stretch; } .hx-paper { width: auto; } }

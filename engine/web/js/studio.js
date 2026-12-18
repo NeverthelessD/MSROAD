@@ -4,6 +4,7 @@
 // made by. Nevertheless_D
 import {
   S, $, $$, esc, api, on, toast, thumbURL, fileURL, plate, parseQuery, matchSheet, confirmBox, clamp, ROADS, versionsOf, L,
+  openModal, closeModal,
 } from './core.js';
 import { pickFolder } from './panels.js';
 import { loadDoc } from './viewer.js';
@@ -80,6 +81,7 @@ const isToday = (t) => new Date(t).toDateString() === new Date().toDateString();
 // ── 아이콘 ──
 const I = {
   eye: '<svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.6"><path d="M1.5 8s2.4-4.5 6.5-4.5S14.5 8 14.5 8s-2.4 4.5-6.5 4.5S1.5 8 1.5 8z"/><circle cx="8" cy="8" r="2"/></g></svg>',
+  hwp: '<svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"><path d="M3.5 1.8h6l3 3v9.4h-9z"/><path d="M9.5 1.8v3h3"/></g><text x="8" y="12.4" text-anchor="middle" font-size="5.6" font-weight="800" fill="currentColor" font-family="Pretendard, sans-serif">한</text></svg>',
   down: '<svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M8 2v8M4.8 6.8L8 10l3.2-3.2M2.5 11v2.5h11V11"/></g></svg>',
   print: '<svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><path d="M4 6V1.8h8V6"/><rect x="1.8" y="6" width="12.4" height="5.6" rx="1.4"/><path d="M4 9.5h8v4.7H4z"/></g></svg>',
   set: '<svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><rect x="2" y="2.5" width="12" height="11" rx="2"/><path d="M5 2.5v11"/></g></svg>',
@@ -807,6 +809,7 @@ function renderTop() {
   const dis = !printable(E.set) ? 'disabled' : '';
   act.innerHTML = `<button class="st-btn" data-top="preview" ${dis} title="인쇄될 모습 미리보기">${I.eye}<span>미리보기</span></button>
     <button class="st-btn" data-top="pdf" ${dis} title="PDF 파일로 저장">${I.down}<span>PDF로 저장</span></button>
+    <button class="st-btn" data-top="hwpx" ${dis} title="한글 문서(HWPX)로 저장 — A4 · A3 고르기">${I.hwp}<span>한글로 저장</span></button>
     <button class="st-btn go" data-top="print" ${dis} title="인쇄 (${L.mod}P)">${I.print}<span>인쇄</span><kbd>${L.mod}P</kbd></button>`;
 }
 document.addEventListener('click', (e) => {
@@ -815,6 +818,7 @@ document.addEventListener('click', (e) => {
   if (t === 'sets') openSets();
   if (t === 'preview') openPreview();
   if (t === 'pdf') savePDF();
+  if (t === 'hwpx') openHWPX();
   if (t === 'print') printNow();
 });
 
@@ -2145,7 +2149,7 @@ function renderPreview(full) {
   E.pv = clamp(E.pv, 0, s.pages.length - 1);
   if (full || !$('#pvMain')) {
     layer.innerHTML = `<div class="pv-head"><button class="btn" data-pv="close">${I.back}편집</button><b>미리보기</b><span class="muted">${esc(s.name)} · ${s.paper} ${s.orient === 'landscape' ? '가로' : '세로'} · ${s.pages.length}쪽 · 악보 ${itemCount(s)}개</span>
-        <span class="spacer"></span><button class="btn" data-pv="pdf">${I.down}PDF로 저장</button><button class="btn go" data-pv="print">${I.print}인쇄 <span class="kbd">${L.mod}P</span></button></div>
+        <span class="spacer"></span><button class="btn" data-pv="pdf">${I.down}PDF로 저장</button><button class="btn" data-pv="hwpx">${I.hwp}한글로 저장</button><button class="btn go" data-pv="print">${I.print}인쇄 <span class="kbd">${L.mod}P</span></button></div>
       <div class="pv-body"><nav class="pv-nav" id="pvNav"></nav>
         <div class="pv-main" id="pvMain"></div>
         <aside class="pv-side" id="pvSide"></aside></div>`;
@@ -2184,6 +2188,7 @@ $('#studio').addEventListener('click', (e) => {
   const a = e.target.closest('[data-pv]')?.dataset.pv;
   if (a === 'close') return closeLayer();
   if (a === 'pdf') return savePDF();
+  if (a === 'hwpx') return openHWPX();
   if (a === 'print') return printNow();
   const go = e.target.closest('[data-pvgo]')?.dataset.pvgo;
   if (go !== undefined) { E.pv = Number(go); return renderPreview(); }
@@ -2315,6 +2320,10 @@ export async function savePDF() {
   if (!printable(E.set) || E.busy) return;
   let j;
   try { j = await makePDF(E.layer === 'preview' ? E.print.range : 'all'); } catch (e) { return toast('⚠️ ' + esc(e.message)); }
+  await saveMade(j, 'PDF');
+}
+// 엔진이 Support/print 에 만든 파일(PDF · 한글 문서)을 사용자가 고른 곳에 저장해요
+async function saveMade(j, what) {
   let dest = '';
   const b = bridge();
   try {
@@ -2326,7 +2335,7 @@ export async function savePDF() {
     } else if (L.win) {
       let last = '';
       try { last = localStorage.getItem('msroad-pdfdir') || ''; } catch { /* */ }
-      const dir = await pickFolder({ title: 'PDF를 저장할 폴더', hint: `‘${j.name}’ 파일로 저장해요. 같은 이름이 있으면 (2)를 붙여요.`, start: last, ok: '이 폴더에 저장' });
+      const dir = await pickFolder({ title: `${what}를 저장할 폴더`, hint: `‘${j.name}’ 파일로 저장해요. 같은 이름이 있으면 (2)를 붙여요.`, start: last, ok: '이 폴더에 저장' });
       if (!dir) return;
       try { localStorage.setItem('msroad-pdfdir', dir); } catch { /* */ }
       const r = await api('/api/print/save', { path: j.path, name: j.name, dir });
@@ -2337,7 +2346,74 @@ export async function savePDF() {
       dest = r.dest;
     }
   } catch (e) { return toast('⚠️ ' + esc(e.message || e)); }
-  toast(`PDF를 저장했어요 · ${esc(dest.split(/[\\/]/).pop())}`, { action: `${L.fm}에서 보기`, onAction: () => api('/api/reveal-file', { path: dest }).catch(() => {}) });
+  toast(`${what}를 저장했어요 · ${esc(dest.split(/[\\/]/).pop())}`, { action: `${L.fm}에서 보기`, onAction: () => api('/api/reveal-file', { path: dest }).catch(() => {}) });
+}
+
+// ── 한글 문서(HWPX)로 저장 (1.4.0) ──
+// 편집 화면의 배치를 그대로 옮겨요. 용지(A4 · A3)가 다르면 모양 그대로 비율만 줄이거나 키우고(A 용지는 비율이 같아요),
+// 한글의 쪽 여백은 내용에 맞춰 엔진(hwpxout.go)이 자동으로 정해요. 악보 · 글자는 그림으로 들어가요.
+function openHWPX() {
+  const set = E.set;
+  if (!printable(set) || E.busy) return;
+  const H = E.hwpx || (E.hwpx = {});
+  H.paper = H.set === set.id && H.paper ? H.paper : set.paper;
+  H.set = set.id;
+  const range = E.layer === 'preview' ? E.print.range : 'all';
+  H.range = H.range || range;
+  const cur = E.layer === 'preview' ? E.pv : E.page;
+  const body = document.createElement('div');
+  body.className = 'hx';
+  const orient = set.orient === 'landscape' ? '가로' : '세로';
+  const draw = () => {
+    const ratio = Math.sqrt(2) ** ((H.paper === 'A3' ? 1 : 0) - (set.paper === 'A3' ? 1 : 0));
+    const pct = Math.round(ratio * 100);
+    const { W, H: PH } = paperOf(set);
+    const base = set.orient === 'landscape' ? 184 : 130; // A3 그림 폭(px), A4 는 71%
+    const pw = Math.round(base * (H.paper === 'A3' ? 1 : Math.SQRT1_2));
+    const scaleNote = pct === 100
+      ? `편집 화면과 같은 <b>${set.paper} ${orient}</b> 그대로예요.`
+      : `편집 화면은 <b>${set.paper} ${orient}</b>예요. <b>${H.paper}</b>로 내보내면 모양은 그대로, 크기만 <b>${pct}%</b>로 ${pct < 100 ? '줄여요' : '키워요'}.`;
+    body.innerHTML = `
+      <div class="hx-row">
+        <div class="hx-paper"><div class="hx-sheet" style="width:${pw}px;height:${Math.round(pw * PH / W)}px"></div><span>${H.paper} ${orient}${pct === 100 ? '' : ` · ${pct}%`}</span></div>
+        <div class="hx-opts">
+          <div class="pp-sec"><span class="pp-h">용지 크기</span><div class="seg full" data-hxpaper>${['A4', 'A3'].map((v) => `<button data-v="${v}" class="${H.paper === v ? 'on' : ''}">${v}${v === set.paper ? ' (지금)' : ''}</button>`).join('')}</div></div>
+          ${set.pages.length > 1 ? `<div class="pp-sec"><span class="pp-h">페이지</span><div class="seg full" data-hxrange><button data-v="all" class="${H.range === 'all' ? 'on' : ''}">전체 ${set.pages.length}쪽</button><button data-v="current" class="${H.range === 'current' ? 'on' : ''}">지금 쪽만 (${cur + 1}쪽)</button></div></div>` : ''}
+          <div class="pp-sec"><span class="pp-h">파일 이름</span><input type="text" class="st-input" id="hxName" value="${esc(H.name || defaultPdfName())}" maxlength="80" aria-label="한글 문서 파일 이름"></div>
+        </div>
+      </div>
+      <div class="hx-note">${scaleNote}<br>쪽 여백은 내용에 맞춰 <b>자동으로</b> 맞춰서, 보이는 배치가 그대로 들어가요.
+        악보 · 곡 제목 · 여백 글자는 한글에서 <b>그림</b>으로 들어가서 옮기거나 크기를 바꿀 수 있어요.</div>
+      <div class="hx-btns"><button class="btn ghost" data-hx="cancel">취소</button><button class="btn go" data-hx="go">${I.hwp}한글 문서로 저장</button></div>`;
+    body.querySelector('.hx-sheet').append(pageDOM(set, Math.min(cur, set.pages.length - 1), pw / W, { static: true, q: 'thumb' }));
+    body.querySelector('#hxName').addEventListener('input', (e) => { H.name = e.target.value; });
+    body.querySelector('#hxName').addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.isComposing) body.querySelector('[data-hx="go"]').click(); });
+  };
+  body.addEventListener('click', (e) => {
+    const p = e.target.closest('[data-hxpaper] [data-v]')?.dataset.v;
+    if (p) { H.paper = p; return draw(); }
+    const r = e.target.closest('[data-hxrange] [data-v]')?.dataset.v;
+    if (r) { H.range = r; return draw(); }
+    const a = e.target.closest('[data-hx]')?.dataset.hx;
+    if (a === 'cancel') return closeModal();
+    if (a === 'go') { closeModal(); saveHWPX(H.paper, H.range, (H.name || '').trim() || defaultPdfName(), cur); }
+  });
+  openModal('한글 문서(HWPX)로 저장', body);
+  draw();
+}
+async function saveHWPX(paper, range, name, cur) {
+  const set = E.set;
+  const idx = range === 'current' ? [cur] : set.pages.map((_, i) => i);
+  let j;
+  busy(true, '한글 문서를 만드는 중…');
+  try {
+    const { spec, missing } = await buildSpec(set, idx, (d, t) => { $('#stBusyMsg').textContent = `한글 문서를 만드는 중… ${d}/${t}`; });
+    if (missing.length) toast(`⚠️ 찾을 수 없는 악보 ${missing.length}개는 빼고 만들었어요`);
+    $('#stBusyMsg').textContent = '한글 문서를 마무리하는 중…';
+    j = await api('/api/print/hwpx', { ...spec, name, paper });
+  } catch (e) { busy(false); return toast('⚠️ ' + esc(e.message || e)); }
+  busy(false);
+  await saveMade(j, '한글 문서');
 }
 
 // ══════════════════════════════════════════════════════ 모드 전환 · 단축키

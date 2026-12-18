@@ -111,6 +111,14 @@ curl -fs -X POST -H "x-token: $(tok)" -H 'content-type: application/json' --data
 check "P3 세트를 저장하고 다시 읽음" bash -c "curl -fs -H 'x-token: $(tok)' '$API/api/sets' | grep -q smoketest01"
 sleep 1
 check "P4 인쇄 시험 뒤에도 앱은 1개" test "$(pgrep -x MSROAD | wc -l | tr -d ' ')" = "1"
+# (1.4.0) 같은 배치를 한글 문서(HWPX)로 — A3 편집 화면을 A4 로
+python3 -c "import json,sys; d=json.load(open(sys.argv[1])); d['paper']='A4'; print(json.dumps(d))" "$OUT/spec.json" > "$OUT/spec-hwpx.json"
+HRESP=$(curl -fs -X POST -H "x-token: $(tok)" -H 'content-type: application/json' --data @"$OUT/spec-hwpx.json" "$API/api/print/hwpx")
+HWPX=$(echo "$HRESP" | python3 -c "import json,sys; print(json.load(sys.stdin).get('path',''))" 2>/dev/null)
+echo "$HRESP" | head -c 300; echo
+[ -n "$HWPX" ] && cp "$HWPX" "$OUT/made.hwpx"
+check "P5 배치를 한글 문서(HWPX)로 만듦" bash -c "test -s '$HWPX' && unzip -Z1 '$HWPX' | head -1 | grep -qx mimetype && test \"\$(unzip -p '$HWPX' mimetype)\" = application/hwp+zip"
+check "P6 한글 문서에 그림 4개 · 2쪽 · A4 가로" bash -c "S=\$(unzip -p '$HWPX' Contents/section0.xml); test \$(echo \"\$S\" | grep -o '<hp:pic ' | wc -l) -eq 4 && echo \"\$S\" | grep -q 'pageBreak=\"1\"' && echo \"\$S\" | grep -q 'landscape=\"NARROWLY\" width=\"59528\" height=\"84189\"'"
 
 echo "▶ D. 앱 종료(⌘Q) → 엔진까지 모두 꺼짐"
 osascript -e 'tell application "MSROAD" to quit' >/dev/null 2>&1

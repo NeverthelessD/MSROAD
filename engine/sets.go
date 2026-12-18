@@ -196,17 +196,23 @@ func (a *App) resolvePrintImage(id string, idx int) ([]byte, error) {
 
 var unsafeName = regexp.MustCompile(`[/\\:*?"<>|\x00-\x1f]+`)
 
-func safePDFName(name string) string {
+func safePDFName(name string) string { return safeOutName(name, ".pdf") }
+
+// safeOutName: 저장할 파일 이름 (ext = ".pdf" | ".hwpx")
+func safeOutName(name, ext string) string {
 	name = strings.TrimSpace(unsafeName.ReplaceAllString(name, " "))
-	name = strings.TrimSuffix(name, ".pdf")
-	name = strings.TrimSuffix(name, ".PDF")
+	for _, e := range []string{".pdf", ".hwpx"} {
+		if strings.HasSuffix(strings.ToLower(name), e) {
+			name = name[:len(name)-len(e)]
+		}
+	}
 	if r := []rune(name); len(r) > 80 {
 		name = string(r[:80])
 	}
 	if name == "" || strings.HasPrefix(name, ".") {
 		name = "MSROAD 악보"
 	}
-	return name + ".pdf"
+	return name + ext
 }
 
 func (a *App) handlePrintPDF(w http.ResponseWriter, r *http.Request) {
@@ -234,6 +240,38 @@ func (a *App) handlePrintPDF(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, map[string]any{"ok": true, "path": path, "name": name, "pages": pages, "bytes": len(pdf)})
 }
 
+// handlePrintHWPX: 같은 배치를 한글 문서(.hwpx)로 (1.4.0). paper = "A4" | "A3"
+func (a *App) handlePrintHWPX(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		PrintSpec
+		Paper string `json:"paper"`
+	}
+	if err := readJSONLimit(r, &in, 400<<20); err != nil {
+		jsonError(w, 400, "내보낼 내용을 읽지 못했어요")
+		return
+	}
+	if in.Paper != "A3" {
+		in.Paper = "A4"
+	}
+	doc, pages, err := buildHWPX(&in.PrintSpec, in.Paper, a.resolvePrintImage)
+	if err != nil {
+		jsonError(w, 400, err.Error())
+		return
+	}
+	dir := a.printDir()
+	os.MkdirAll(dir, 0o755)
+	cleanPrintDir(dir, 12)
+	name := safeOutName(in.Name, ".hwpx")
+	sub := filepath.Join(dir, time.Now().Format("20060102-150405.000"))
+	os.MkdirAll(sub, 0o755)
+	path := filepath.Join(sub, name)
+	if err := os.WriteFile(path, doc, 0o644); err != nil {
+		jsonError(w, 500, "한글 문서를 만들지 못했어요")
+		return
+	}
+	writeJSON(w, map[string]any{"ok": true, "path": path, "name": name, "pages": pages, "bytes": len(doc), "paper": in.Paper})
+}
+
 // cleanPrintDir keeps only the newest few print jobs.
 func cleanPrintDir(dir string, keep int) {
 	ents, _ := os.ReadDir(dir)
@@ -252,12 +290,22 @@ func cleanPrintDir(dir string, keep int) {
 
 // printFile checks that path is a PDF this engine made.
 func (a *App) printFile(path string) (string, bool) {
+	p, ok := a.outFile(path)
+	if !ok || !strings.HasSuffix(strings.ToLower(p), ".pdf") {
+		return "", false
+	}
+	return p, true
+}
+
+// outFile: 이 엔진이 Support/print 에 만든 PDF · 한글 문서인지 확인해요
+func (a *App) outFile(path string) (string, bool) {
 	p, err := filepath.Abs(path)
 	if err != nil {
 		return "", false
 	}
 	dir, _ := filepath.Abs(a.printDir())
-	if !strings.HasPrefix(p, dir+string(os.PathSeparator)) || !strings.HasSuffix(strings.ToLower(p), ".pdf") || !fileExists(p) {
+	low := strings.ToLower(p)
+	if !strings.HasPrefix(p, dir+string(os.PathSeparator)) || !(strings.HasSuffix(low, ".pdf") || strings.HasSuffix(low, ".hwpx")) || !fileExists(p) {
 		return "", false
 	}
 	return p, true
@@ -304,12 +352,14 @@ func (a *App) handlePrintSave(w http.ResponseWriter, r *http.Request) {
 		Dir  string `json:"dir"` // Windows: 화면 안에서 고른 폴더
 	}
 	readJSON(r, &in)
-	p, ok := a.printFile(in.Path)
+	p, ok := a.outFile(in.Path)
 	if !ok {
 		jsonError(w, 400, "저장할 파일을 찾지 못했어요")
 		return
 	}
-	name := safePDFName(in.Name)
+	ext := strings.ToLower(filepath.Ext(p)) // .pdf | .hwpx
+	what := map[string]string{".pdf": "PDF를", ".hwpx": "한글 문서를"}[ext]
+	name := safeOutName(in.Name, ext)
 	var dest string
 	if in.Dir != "" {
 		if !dirExists(in.Dir) {
@@ -323,7 +373,7 @@ func (a *App) handlePrintSave(w http.ResponseWriter, r *http.Request) {
 		home, _ := os.UserHomeDir()
 		script := []string{
 			"on run argv", "activate", "try",
-			"set f to choose file name with prompt \"PDF를 저장할 곳을 골라 주세요\" default name (item 1 of argv) default location (POSIX file (item 2 of argv))",
+			"set f to choose file name with prompt \"" + what + " 저장할 곳을 골라 주세요\" default name (item 1 of argv) default location (POSIX file (item 2 of argv))",
 			"return POSIX path of f", "on error number -128", "return \"\"", "end try", "end run",
 		}
 		args := []string{}
@@ -345,11 +395,11 @@ func (a *App) handlePrintSave(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, map[string]any{"ok": true, "canceled": true})
 		return
 	}
-	if !strings.HasSuffix(strings.ToLower(dest), ".pdf") {
-		dest += ".pdf"
+	if !strings.HasSuffix(strings.ToLower(dest), ext) {
+		dest += ext
 	}
 	if err := copyFile(p, dest); err != nil {
-		jsonError(w, 500, "PDF 를 저장하지 못했어요")
+		jsonError(w, 500, strings.TrimSuffix(what, "를")+" 저장하지 못했어요")
 		return
 	}
 	writeJSON(w, map[string]any{"ok": true, "dest": dest})

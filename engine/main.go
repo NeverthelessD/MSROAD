@@ -443,6 +443,7 @@ func (a *App) routes() http.Handler {
 	api("/api/sets/delete", a.handleSetDelete)
 	api("/api/presets", a.handlePresets)
 	api("/api/print/pdf", a.handlePrintPDF)
+	api("/api/print/hwpx", a.handlePrintHWPX) // (1.4.0) 한글 문서로 내보내기
 	api("/api/print/open", a.handlePrintOpen)
 	api("/api/print/save", a.handlePrintSave)
 	api("/api/reveal-file", a.handleRevealFile)

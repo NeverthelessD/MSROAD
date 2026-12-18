@@ -13,7 +13,7 @@
 //   3) Dock 아이콘을 누르면 창을 다시 보여 주고, 앱을 종료하면 엔진도 깔끔하게 끔
 //   4) 엔진이 끝나면 앱도 끝남 (화면의 '종료' 버튼) · 업데이트 후에는 새 버전을 다시 엶
 //   5) 모든 단계를 launcher.log 에 기록
-//   6) 편집 · 인쇄: 화면이 부탁하면 맥 인쇄 창 · PDF 저장 창을 열어요 (엔진이 만든 Support/print/*.pdf 만)
+//   6) 편집 · 인쇄: 화면이 부탁하면 맥 인쇄 창 · PDF 저장 창을 열어요 (엔진이 만든 Support/print/*.pdf 만, 저장은 *.hwpx 도)
 
 import AppKit
 import ApplicationServices
@@ -218,10 +218,10 @@ final class Engine {
 
 enum Printer {
     /// 엔진이 만든 인쇄용 PDF 인지 (Support/print 안의 .pdf 만 다뤄요)
-    static func printFile(_ path: String) -> URL? {
+    static func printFile(_ path: String, exts: Set<String> = ["pdf"]) -> URL? {
         let url = URL(fileURLWithPath: path).standardizedFileURL.resolvingSymlinksInPath()
         let dir = Paths.support.appendingPathComponent("print", isDirectory: true).standardizedFileURL.resolvingSymlinksInPath().path + "/"
-        guard url.path.hasPrefix(dir), url.pathExtension.lowercased() == "pdf",
+        guard url.path.hasPrefix(dir), exts.contains(url.pathExtension.lowercased()),
               FileManager.default.fileExists(atPath: url.path) else { return nil }
         return url
     }
@@ -520,15 +520,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
     }
 
     func savePDF(_ b: [String: Any], reply: @escaping (Any?, String?) -> Void) {
-        guard let path = b["path"] as? String, let src = Printer.printFile(path) else {
+        // (1.4.0) 한글 문서(.hwpx)도 같은 저장 창으로
+        guard let path = b["path"] as? String, let src = Printer.printFile(path, exts: ["pdf", "hwpx"]) else {
             reply(["error": "저장할 파일을 찾지 못했어요"], nil)
             return
         }
+        let isHWPX = src.pathExtension.lowercased() == "hwpx"
+        let what = isHWPX ? "한글 문서" : "PDF"
         let panel = NSSavePanel()
-        panel.allowedContentTypes = [UTType.pdf]
+        if isHWPX {
+            panel.allowedContentTypes = [UTType(filenameExtension: "hwpx") ?? UTType.data]
+            panel.allowsOtherFileTypes = false
+        } else {
+            panel.allowedContentTypes = [UTType.pdf]
+        }
         panel.canCreateDirectories = true
         panel.nameFieldStringValue = (b["name"] as? String) ?? src.lastPathComponent
-        panel.message = "PDF를 저장할 곳을 골라 주세요"
+        panel.message = "\(what)를 저장할 곳을 골라 주세요"
         showMain()
         panel.beginSheetModal(for: window) { r in
             guard r == .OK, let dest = panel.url else { reply(["canceled": true], nil); return }
@@ -536,10 +544,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
                 let fm = FileManager.default
                 if fm.fileExists(atPath: dest.path) { try fm.removeItem(at: dest) }
                 try fm.copyItem(at: src, to: dest)
-                Log.write("PDF 저장: \(dest.path)")
+                Log.write("\(what) 저장: \(dest.path)")
                 reply(["dest": dest.path], nil)
             } catch {
-                reply(["error": "PDF를 저장하지 못했어요: \(error.localizedDescription)"], nil)
+                reply(["error": "\(what)를 저장하지 못했어요: \(error.localizedDescription)"], nil)
             }
         }
     }

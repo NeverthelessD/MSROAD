@@ -25,6 +25,7 @@
 
 ### 다음에 할 수 있는 일
 - [x] 실제 맥(macOS 27)에서 1.1.0 실행 확인 (2026-10-22, 사용자)
+- [ ] 1.4.0 한글로 저장(HWPX)을 사용자 컴퓨터의 한글에서 열어 확인 (A4 · A3, 여백, 그림 위치, 인쇄)
 - [ ] 1.3.5 끌어서 다른 앱에 넣기(원본 해상도)를 사용자 맥에서 확인 (카카오톡 · 키노트 · 한글 등)
 - [ ] Windows 1.3.5 끌어 넣기(원본)를 실제 Windows PC 에서 확인 (바탕 화면 · 카카오톡 · 한글)
 - [ ] 1.3.3 쪽마다 다른 틀을 사용자 맥에서 확인 (맥 빌드 서버 21/21, 맥 · Windows 출시 완료)
@@ -33,6 +34,21 @@
 - [ ] 실제 Windows PC 에서 확인: SmartScreen, Edge 앱 창, PDF 인쇄 창(Edge PDF 보기) · Ctrl+P, 탐색기 /select, 한글 경로 · OneDrive 폴더
 
 ### 작업 기록
+- 2026-12-18 v1.4.0 (맥 · Windows) — 사용자 요청: 편집 · 인쇄 결과를 PDF 말고 **한글 문서(HWPX)**로도. 보던 배치가 깨지지 않게 여백 자동, **A4 · A3 고르기**.
+  화면: 위 도구 막대 · 미리보기 머리에 '한글로 저장'(I.hwp 아이콘) → 창(openHWPX): 용지 A4/A3(기본 = 세트 용지, '(지금)' 표시), 페이지(전체/지금 쪽),
+  파일 이름, 고른 용지 크기로 줄어든/커진 쪽 그림(A3 대비 71%) + "모양 그대로 크기만 71%로" 안내. 저장은 PDF 와 같은 길(saveMade: 맥 = 껍데기 저장 창,
+  Windows = 화면 안 폴더 고르기, 그 밖 = osascript). 공통으로 **esc 로 창 닫기**(core.js — 닫기 단추에 '(esc)'라 적혀 있었는데 안 됐음).
+  엔진: `/api/print/hwpx` = PDF 와 같은 PrintSpec + paper → `engine/hwpxout.go` buildHWPX → Support/print/<시각>/<이름>.hwpx.
+  · 쪽마다 문단 하나(2쪽부터 pageBreak="1"), 그림 = hp:pic(종이 기준 PAPER 절대 위치, IN_FRONT_OF_TEXT, 겹침 허용). 악보 · 곡 제목 · 쪽 번호 · 여백 글자 · 글자 상자 =
+    그림, 구분선 = 회색 막대 그림. 자르기 · 칸 밖 · EXIF 회전은 미리 반영(자르거나 돌릴 게 없으면 원본 바이트 그대로, JPEG 은 q95, 같은 그림은 한 번만).
+  · 용지가 다르면 비율 그대로 k 배(A 용지라 가로세로 같음) + 가운데. 가로 용지는 한글 방식대로 width < height + landscape="NARROWLY"(세로 = WIDELY).
+  · 한글 쪽 여백 = 악보(칸 있는 그림)까지 가장 좁은 거리, 네 방향 같게(0.5mm 단위, 0~30mm), 머리말 · 꼬리말 0 → 편집 화면 여백 × k 와 같아져요.
+  · 파일 뼈대: python-hwpx 7.3.2(Apache-2.0) Skeleton.hwpx 의 header.xml 을 `engine/hwpxskel/` 에 그대로(NOTICE · LICENSE 함께), 그림 XML 모양은 그 라이브러리
+    출력과 같게. mimetype 맨 앞 · 압축 없음.
+  맥 껍데기: savePDF 가 Support/print 의 .hwpx 도 받고 저장 창 종류 · 문구를 '한글 문서'로. 맥 시험 P5 · P6(A3 → A4 HWPX: zip · mimetype · 그림 4개 · 2쪽 · A4 가로).
+  확인: Go 시험(자르기 · EXIF 6 · 같은 그림 한 번 · 여백 · A3↔A4 · 세로 → A3 141%), python-hwpx 의 스키마 · 패키지 검사 통과, HWPX 를 직접 그려 같은 세트의
+  PDF 와 겹쳐 보니 배치 같음(1쪽 · 2쪽, A3 · A4). **진짜 한글 프로그램에서 열어 보기는 이 작업 환경에서 못 함 → 사용자 확인 필요.**
+  LibreOffice 24.2 는 HWPX 를 못 엶. 사용 가이드에 '한글로 저장' 추가.
 - 2026-11-23 Windows 1.3.5 — 사용자 요청: Windows 판도 끌어 넣기를 원본 해상도로. Edge · Chrome 앱 창은 그림을 끌면 썸네일(이미지 + 그 파일 내용)이 넘어가서,
   Windows 에서는 카드의 그림 draggable=false · 카드(div) draggable=true, dragstart 에서 `DownloadURL`(`mime:원본 이름:/api/file 주소`)만 넣음
   → Chromium 이 놓는 순간 원본을 내려받아 진짜 파일(CF_HDROP)로 넘김(바탕 화면 · 탐색기 · 카카오톡 · 한글 등). /api/file 은 HEIC 말고는 원본 그대로.
@@ -165,6 +181,7 @@ scripts/smoke-mac.sh   (맥 전용) 실제 실행 시험 A~H · M(창 옮기기,
 scripts/ci-mac.sh      빌드 서버 진입점: 빌드 → 시험 → ci-results 브랜치에 결과(status.json · results.txt · 스크린샷 · zip · 기록) 강제 푸시
 scripts/release.sh     ci-results 가 지금 VERSION/통과인지 확인 → releases/MSROAD-<v>.zip · latest.json · dist/MSROAD.zip
 scripts/build.sh       (1.1.0 부터 쓰지 않음 — 안내만 출력)
+engine/hwpxout.go      (1.4.0) 배치 → 한글 문서(HWPX): 종이 기준 그림, 자르기 · 회전 미리 반영, A4/A3 비율 맞춤, 여백 자동. 뼈대 = engine/hwpxskel/header.xml
 engine/pdfout.go       (1.2.0) 배치 → PDF: JPEG 은 그대로(DCTDecode) · PNG/GIF 무손실(Flate, 투명도 SMask) · EXIF 회전 · clip(자르기/칸 밖 가림) · 같은 그림은 한 번만
 engine/sets.go         (1.2.0) 세트 Support/sets/<id>.json · 프리셋 _presets.json · /api/print/pdf → Support/print/<시각>/<이름>.pdf(최근 12개만)
                        · 껍데기 없을 때 대신: /api/print/open(미리보기 앱) · /api/print/save(osascript 저장 위치, 시험은 MSROAD_TEST_SAVE_DIR)

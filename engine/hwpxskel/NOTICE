@@ -1,0 +1,4 @@
+header.xml 은 python-hwpx (Apache License 2.0, Copyright 2025-2026 airmang) 의
+data/Skeleton.hwpx 에서 가져온 한글 문서 기본 서식(글꼴 · 글자 모양 · 문단 모양 · 스타일)이에요.
+라이선스 전문은 LICENSE-python-hwpx 에 있어요. hwpxout.go 의 그림(hp:pic) · 쪽 설정 XML 모양도
+python-hwpx 7.3.2 가 만든 파일을 참고했어요(코드를 옮겨 쓰지는 않았어요).
