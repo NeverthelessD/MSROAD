@@ -12,6 +12,18 @@ let expected = Array(args[4...]).map(norm)
 let df = DateFormatter(); df.dateFormat = "HH:mm:ss.SSS"
 func log(_ s: String) { print("\(df.string(from: Date())) \(s)"); fflush(stdout) }
 
+func key(_ code: CGKeyCode, text: String? = nil) {
+    for down in [true, false] {
+        guard let e = CGEvent(keyboardEventSource: nil, virtualKey: code, keyDown: down) else { continue }
+        if let t = text { let u = Array(t.utf16); e.keyboardSetUnicodeString(stringLength: u.count, unicodeString: u) }
+        e.post(tap: .cghidEventTap)
+        usleep(40_000)
+    }
+}
+// DRAG_SEARCH="곡 이름" 이면 먼저 찾기(/ → 글자)로 그 곡만 보이게 해서 첫 카드 자리에서 끌어요 (창 크기와 상관없이)
+let search = ProcessInfo.processInfo.environment["DRAG_SEARCH"] ?? ""
+
+
 func bounds() -> CGRect? {
     let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] ?? []
     for w in list where (w[kCGWindowOwnerName as String] as? String) == appName && (w[kCGWindowLayer as String] as? Int) == 0 {
@@ -44,6 +56,7 @@ final class DropView: NSView {
         let names = got.map { ($0 as NSString).lastPathComponent }
         log("놓음: \(names) 크기=\(sizes) types=\(pb.types?.map { $0.rawValue } ?? [])")
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
+            if !search.isEmpty { key(53); key(53) } // esc: 찾기 끝
             if got == expected { finish("ok \(got.count) [\(names.joined(separator: ", "))] 크기 \(sizes)", 0) }
             finish("bad got=\(names) want=\(expected.map { ($0 as NSString).lastPathComponent })", 1)
         }
@@ -77,6 +90,13 @@ func post(_ type: CGEventType, _ p: CGPoint, wait: useconds_t = 40_000) {
 
 Thread.detachNewThread {
     usleep(800_000)
+    if !search.isEmpty {
+        key(44, text: "/")            // 찾기 칸으로
+        usleep(300_000)
+        key(0, text: search)          // 글자 (한글 입력기를 거치지 않고 바로)
+        usleep(1_200_000)
+        log("찾기: \(search)")
+    }
     let start = CGPoint(x: b.minX + cx, y: b.minY + 28 + cy)   // 28 = 제목 막대 높이
     log("창 \(b) · 누르는 곳 \(start) · 받는 창 \(dropCG)")
     post(.mouseMoved, start, wait: 300_000)
@@ -101,6 +121,7 @@ Thread.detachNewThread {
     log("마우스 뗌 @\(Int(target.x)),\(Int(target.y))")
     usleep(4_000_000)
     post(.leftMouseUp, target, wait: 100_000)   // 혹시 늦게 시작된 끌기가 있으면 끝내요
+    if !search.isEmpty { key(53); key(53) }      // esc: 찾기 끝
     DispatchQueue.main.async { finish("bad no-drop (받는 창에 아무것도 안 놓임)", 1) }
 }
 app.run()
