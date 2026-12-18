@@ -1,0 +1,7 @@
+14:21:31.756 찾기: 주의은혜라
+14:21:31.758 창 (84.0, 27.0, 1024.0, 681.0) · 누르는 곳 (414.0, 385.0) · 받는 창 (10.0, 438.0, 260.0, 200.0)
+14:21:35.025 받는 창 보임=true 번호=36 화면위=true
+14:21:36.863 받는 창에 들어옴: types=["public.file-url", "CorePasteboardFlavorType 0x6675726C", "dyn.ah62d4rv4gu8y6y4grf0gn5xbrzw1gydcr7u1e3cytf2gn", "NSFilenamesPboardType", "dyn.ah62d4rv4gu8yc6durvwwaznwmuuha2pxsvw0e55bsmwca7d3sbwu", "Apple URL pasteboard type"] mask=1
+14:21:38.656 놓음: ["주의은혜라A_1.png", "주의은혜라A_2.png"] 크기=[320534, 320534] types=["public.file-url", "CorePasteboardFlavorType 0x6675726C", "dyn.ah62d4rv4gu8y6y4grf0gn5xbrzw1gydcr7u1e3cytf2gn", "NSFilenamesPboardType", "dyn.ah62d4rv4gu8yc6durvwwaznwmuuha2pxsvw0e55bsmwca7d3sbwu", "Apple URL pasteboard type"]
+14:21:38.902 마우스 뗌 @140,538
+ok 2 [주의은혜라A_1.png, 주의은혜라A_2.png] 크기 [320534, 320534]

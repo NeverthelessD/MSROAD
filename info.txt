@@ -1,0 +1,5 @@
+commit: 6ce7ce2a4d0ed8da99ea1aff9ce89047d9753a8a  version: 1.4.1  started: 2026-12-18T14:19:57Z
+ProductName:		macOS
+ProductVersion:		15.8.3
+BuildVersion:		24H241
+arm64
