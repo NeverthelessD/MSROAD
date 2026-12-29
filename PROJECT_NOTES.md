@@ -34,6 +34,12 @@
 - [ ] 실제 Windows PC 에서 확인: SmartScreen, Edge 앱 창, PDF 인쇄 창(Edge PDF 보기) · Ctrl+P, 탐색기 /select, 한글 경로 · OneDrive 폴더
 
 ### 작업 기록
+- 2026-12-29 v1.4.2 (맥 · Windows) — 사용자 요청: 아이콘 바꾸기. 시안(Design 캔버스 'MSROAD 아이콘 시안': A 일곱 갈래 길 · B 분류된 악보 · C 일곱 키 고리 →
+  B 계열 B2 위쪽 색인 탭 · B3 일곱 색 책등 → B2 색 바꿔 보기: 연보라 · 짙은 회색 · 깊은 남색 · 먹색 악보) 중 **B2 · 깊은 남색** 확정.
+  모양: 짙은 남색 바탕(#26355A → #151F38 위→아래) + 뒤에 살짝 돈 남색 악보(#3D4F78, 5°) + 앞 흰 악보(#FBFAF7, 둥근 36) 위 오선 두 줄 · 음표(#1D2A48)
+  + 위쪽에 ROAD 일곱 색 색인 탭(--rA~--rG 그대로). 1024 캔버스에 824 둥근 사각형(100 여백, 모서리 185).
+  파일: app/AppIcon.svg(원본) → AppIcon.png(1024, rsvg-convert, Windows exe 아이콘도 이것) · AppIcon.icns(16@2x~512@2x PNG 8칸, 파이썬으로 직접 묶음) ·
+  engine/web/icon.png(256, 창 아이콘) · index.html 머리 로고(.brand .logo 인라인 SVG, id lg/lsh — logoSVG 가 복제해 씀) · 사용 가이드 두 장 다시.
 - 2026-12-18 v1.4.1 (맥 · Windows) — 사용자 요청: 한글로 저장할 때 **글씨로 쓴 것은 글씨로** (악보만 그림).
   화면(buildSpec)이 글자 op 에 `text`(lines · size mm · wt · align · color · bg · pad · lh)를 함께 보냄. PDF 는 그대로 그림(data)을 쓰고,
   한글 문서는 hwpxout.go 가 **글상자**(hp:rect + hp:drawText, 테두리 없음, 흰 바탕이면 채우기, 종이 기준 자리)로 넣음.
@@ -236,7 +242,7 @@ engine/          Go 엔진 (표준 라이브러리만). web/ 을 내장 (go:embe
     js/picker.js   코드 정하기 팝업 (A~G · ♭/♯ · 장/단조, 직접 입력, 새 파일 이름 미리보기)
     js/panels.js   폴더 고르기 · 설정 · 버전/업데이트 · 종료
     vendor/pdfjs/  PDF.js 4.10.38 (+ cmaps, standard_fonts)
-app/             MSROAD.app 껍데기 (launcher.sh · Info.plist · AppIcon.svg/png/icns)
+app/             MSROAD.app 껍데기 (launcher.sh · Info.plist · AppIcon.svg/png/icns — 1.4.2 아이콘 = B2 깊은 남색, 바꾸면 icon.png · index.html 로고 · 가이드도)
 scripts/         build.sh (darwin/arm64) · zipapp.py · feed.py · guide.py (가이드 이미지 만들기)
 releases/        MSROAD-x.y.z.zip · latest.json (앱이 이걸 보고 업데이트)
 docs/            MSROAD_사용가이드.png · guide.html (이미지 원본, 고친 뒤 scripts/guide.py)
