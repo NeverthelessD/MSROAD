@@ -34,6 +34,18 @@
 - [ ] 실제 Windows PC 에서 확인: SmartScreen, Edge 앱 창, PDF 인쇄 창(Edge PDF 보기) · Ctrl+P, 탐색기 /select, 한글 경로 · OneDrive 폴더
 
 ### 작업 기록
+- 2027-01-01 v1.5.0 (맥 · Windows) — 사용자 요청: 편집 · 인쇄에서 악보 위에 **형광펜**을 자유롭게. 색 노랑 · 초록 · 파랑 · 빨강 · 보라, 굵기 · 투명도 조절.
+  시안(Design 캔버스 'MSROAD 형광펜 시안': A 떠 있는 형광펜 줄 / B 오른쪽 패널) 중 **B 확정**.
+  화면: 도구 줄 '글자 상자' 옆 형광펜 단추(H) → 오른쪽 패널이 형광펜 설정(색 5칸 · 굵기 2~20mm · 투명도 15~80% · 미리보기 줄 · 그리기/지우개(E) ·
+  '이 페이지 형광펜 모두 지우기'(되돌리기 알림) · 완료). esc · ⌫ = 끝내기, ⌘Z/⇧⌘Z 그대로, Shift = 곧은 선(거의 가로 · 세로면 딱 맞춤).
+  펜 끝 동그라미가 색 · 굵기를 보여 줌. 고른 색 · 굵기 · 투명도는 이 컴퓨터에 기억(localStorage 'msroad-pen').
+  데이터(engine/web/js/hl.js): 악보 위에서 시작한 줄 = item.hl(악보 그림 자리 box 안 비율 + 굵기 ÷ box 폭 → 옮기기 · 크기 · 자르기에 따라감,
+  악보가 보이는 자리 안으로 잘라 보임), 빈 곳 = page.hl(mm). {c,w,o,p}. 세트 JSON 에 그대로(엔진은 RawMessage 로 저장).
+  화면 = 페이지마다 SVG(pageDOM, 악보 위 · 글자 아래 — 썸네일 · 미리보기 · 한글 창 그림에도), 인쇄 · PDF · 한글 = buildSpec 이 줄 묶음마다
+  투명 PNG(150dpi) 그림 op 를 악보 다음에 넣음 → pdfout · hwpxout 은 그대로(한글에서는 그림으로 들어감).
+  ≤1500px 창에서 도구 줄 간격을 줄여 1440 에서 한 줄 유지(더 좁으면 전처럼 두 줄로 내려감).
+  확인: 리눅스 Playwright — 악보/빈 곳에 그리기, 곧은 선, ⌘Z · 다시, 지우개, 악보를 줄이면 형광펜도 같이, H · esc · ⌫, 설정 기억, PDF 에 색이 나옴,
+  한글 문서에 그림 2개 더(스키마 · 패키지 검사 통과), 모두 지우기 + 되돌리기. 사용 가이드에 형광펜(H) 추가.
 - 2026-12-29 v1.4.2 (맥 · Windows) — 사용자 요청: 아이콘 바꾸기. 시안(Design 캔버스 'MSROAD 아이콘 시안': A 일곱 갈래 길 · B 분류된 악보 · C 일곱 키 고리 →
   B 계열 B2 위쪽 색인 탭 · B3 일곱 색 책등 → B2 색 바꿔 보기: 연보라 · 짙은 회색 · 깊은 남색 · 먹색 악보) 중 **B2 · 깊은 남색** 확정.
   모양: 짙은 남색 바탕(#26355A → #151F38 위→아래) + 뒤에 살짝 돈 남색 악보(#3D4F78, 5°) + 앞 흰 악보(#FBFAF7, 둥근 36) 위 오선 두 줄 · 음표(#1D2A48)
@@ -196,6 +208,7 @@ scripts/smoke-mac.sh   (맥 전용) 실제 실행 시험 A~H · M(창 옮기기,
 scripts/ci-mac.sh      빌드 서버 진입점: 빌드 → 시험 → ci-results 브랜치에 결과(status.json · results.txt · 스크린샷 · zip · 기록) 강제 푸시
 scripts/release.sh     ci-results 가 지금 VERSION/통과인지 확인 → releases/MSROAD-<v>.zip · latest.json · dist/MSROAD.zip
 scripts/build.sh       (1.1.0 부터 쓰지 않음 — 안내만 출력)
+engine/web/js/hl.js    (1.5.0) 형광펜: 저장 모양 · SVG · 인쇄용 PNG · 지우개 판정 · 펜 설정 기억
 engine/hwpxout.go      (1.4.0) 배치 → 한글 문서(HWPX): 종이 기준 그림 · (1.4.1) 글자는 글상자, 자르기 · 회전 미리 반영, A4/A3 비율 맞춤, 여백 자동. 뼈대 = engine/hwpxskel/header.xml
 engine/pdfout.go       (1.2.0) 배치 → PDF: JPEG 은 그대로(DCTDecode) · PNG/GIF 무손실(Flate, 투명도 SMask) · EXIF 회전 · clip(자르기/칸 밖 가림) · 같은 그림은 한 번만
 engine/sets.go         (1.2.0) 세트 Support/sets/<id>.json · 프리셋 _presets.json · /api/print/pdf → Support/print/<시각>/<이름>.pdf(최근 12개만)

@@ -7,6 +7,7 @@ import {
   openModal, closeModal,
 } from './core.js';
 import { pickFolder } from './panels.js';
+import { HL_COLORS, HL_W, HL_O, hlHex, hlSVG, hlOps, makeStroke, pathD, hitStrokes, loadPen, savePen, visRect } from './hl.js';
 import { loadDoc } from './viewer.js';
 
 // ── 상수 ──
@@ -69,6 +70,8 @@ const E = {
   pv: 0,             // 미리보기 쪽
   crop: null,        // 자르기 중인 상태
   busy: false,
+  pen: false,        // (1.5.0) 형광펜 모드
+  P: null,           // 형광펜 설정 { c, w, o, tool }
 };
 export const studioActive = () => E.active;
 
@@ -94,6 +97,8 @@ const I = {
   next: '<svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3l5 5-5 5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>',
   plus: '<svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2.5v11M2.5 8h11" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>',
   search: '<svg width="15" height="15" viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M11 11l3.5 3.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>',
+  pen: '<svg width="16" height="16" viewBox="0 0 18 18" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round"><path d="M10.5 3.2l4.3 4.3-6.6 6.6H3.9v-4.3z"/><path d="M8.6 5.1l4.3 4.3"/><path d="M2.6 15.6h6"/></g></svg>',
+  eraser: '<svg width="16" height="16" viewBox="0 0 18 18" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round"><path d="M7.2 15.2L2.8 10.8a1.4 1.4 0 0 1 0-2l6-6a1.4 1.4 0 0 1 2 0l4.4 4.4a1.4 1.4 0 0 1 0 2l-6 6"/><path d="M5.4 6.4l6.2 6.2"/><path d="M7.2 15.2h8"/></g></svg>',
   text: '<svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M2.5 3.5V2.5h11v1M8 2.5v11M6 13.5h4"/></g></svg>',
   dup: '<svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><rect x="5" y="5" width="9" height="9" rx="1.6"/><path d="M11 5V3.2c0-.7-.5-1.2-1.2-1.2H3.2C2.5 2 2 2.5 2 3.2v6.6c0 .7.5 1.2 1.2 1.2H5"/></g></svg>',
   edit: '<svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><path d="M10.5 2.5l3 3-8 8H2.5v-3z"/></g></svg>',
@@ -745,6 +750,9 @@ function pageDOM(set, pi, k, opts = {}) {
     }
     el.append(w);
   }
+  // (1.5.0) 형광펜: 악보 위, 글자 아래
+  const hl = hlSVG(page, W, H, k, (it) => placeOf(set, it, pi));
+  if (hl) el.append(hl);
   if (set.pageNo) {
     const c = contentOf(set);
     const y = c.y + c.h;
@@ -868,6 +876,7 @@ function renderTools() {
     <div class="grp" title="모든 페이지의 틀 — 한 쪽만 바꾸려면 오른쪽 ‘이 페이지 틀’에서 골라요"><span>틀</span>${seg('frame', FRAMES.map(([v, l]) => [v, frameIcon(fromKey(v)) + l, frameLabel(fromKey(v))]))}</div>
     <div class="grp"><span>여백</span>${seg('margin', MARGINS.map(([v, l]) => [v, l]))}</div>
     <span class="spacer"></span>
+    <button class="st-addtx st-pen${E.pen ? ' on' : ''}" data-pen aria-pressed="${E.pen}" title="형광펜 (H) — 악보 위에 자유롭게 칠해요" aria-label="형광펜">${I.pen}<span>형광펜</span></button>
     <button class="st-addtx" data-addtx title="글자 상자 넣기 — 페이지 아무 곳에나 글자를 넣어요" aria-label="글자 상자 넣기">${I.text}<span>글자 상자</span></button>`;
 }
 $('#studio').addEventListener('click', (e) => {
@@ -918,6 +927,8 @@ function renderStage() {
     <div class="st-zoom"><button data-zoom="-" aria-label="축소">−</button><span id="stZoomTxt"></span><button data-zoom="+" aria-label="확대">+</button><button data-zoom="fit" class="txt" title="창에 맞추기">맞춤</button></div>`;
   const pg = pageDOM(s, E.page, K);
   st.querySelector('.st-pagewrap').append(pg);
+  st.classList.toggle('pen-mode', E.pen);
+  if (E.pen) pg.append(penCursor());
   if (E.zoom !== 1) { st.querySelector('.st-scroll').scrollLeft = sx; st.querySelector('.st-scroll').scrollTop = sy; }
   const pct = Math.round(K / (96 / 25.4) * 100);
   const zt = $('#stZoomTxt'); if (zt) zt.textContent = pct + '%';
@@ -1067,6 +1078,7 @@ function renderProps() {
   if (!el) return;
   if (!E.set) { el.innerHTML = ''; return; }
   const s = E.set;
+  if (E.pen) { el.innerHTML = penProps(); wirePenProps(); return; }
   const f = findItem(E.sel);
   const tf = findText(E.tsel);
   let h = '';
@@ -1439,7 +1451,8 @@ root.addEventListener('mousedown', (e) => { if (e.target.closest('[data-ins]')) 
 root.addEventListener('click', (e) => {
   if (!E.set || E.layer) return;
   const t = e.target;
-  if (t.closest('[data-addtx]')) return addText();
+  if (t.closest('[data-pen]')) return setPen(!E.pen);
+  if (t.closest('[data-addtx]')) { if (E.pen) setPen(false); return addText(); }
   const ins = t.closest('[data-ins]');
   if (ins) {
     const v = { date: todayCompact(), set: E.set.name, page: '{쪽}' }[ins.dataset.ins];
@@ -1563,7 +1576,7 @@ root.addEventListener('pointerdown', (e) => {
 });
 root.addEventListener('dblclick', (e) => {
   const tx = e.target.closest('#stStage .tx');
-  if (tx && !E.layer) { inlineEdit(tx.dataset.tx); return; }
+  if (tx && !E.layer && !E.pen) { inlineEdit(tx.dataset.tx); return; }
   const row = e.target.closest('.st-song');
   if (row && E.set) addSheet(S.byId.get(row.dataset.id), null);
 });
@@ -1577,6 +1590,7 @@ root.addEventListener('pointerdown', (e) => {
   if (e.button !== 0 || !E.set || E.layer) return;
   if (E.editing) { if (!e.target.closest('.tx-edit')) document.activeElement?.blur?.(); return; }
   const pg = e.target.closest('#stStage .pg');
+  if (E.pen) { if (pg && !e.target.closest('.st-zoom')) penDown(e, pg); return; }
   if (!pg) {
     if (e.target.closest('#stStage') && !e.target.closest('.st-mini')) { E.sel = null; E.tsel = null; renderStage(); renderProps(); }
     return;
@@ -2264,6 +2278,7 @@ async function buildSpec(set, pageIdx, progress) {
         ops.push({ type: 'image', data, box: [b.x, b.y, b.w, b.h], text: { lines: [textPNG.last], size: TITLE_MM, wt: 700, align: 'center', color: INK } });
       }
     }
+    ops.push(...hlOps(page, W, H, (it) => placeOf(set, it, pi))); // (1.5.0) 형광펜: 악보 위, 글자 아래
     if (slots && set.divider) for (const line of dividersOf(FL)) ops.push({ type: 'line', line, width: 0.25, gray: 0.62 });
     if (set.pageNo) {
       const c = contentOf(set);
@@ -2422,6 +2437,194 @@ async function saveHWPX(paper, range, name, cur) {
   await saveMade(j, '한글 문서');
 }
 
+// ══════════════════════════════════════════════════════ 형광펜 (1.5.0)
+// 악보 위에 자유롭게 칠해요. 악보 위에서 시작한 줄은 그 악보에 붙고(hl.js), 빈 곳에서 시작하면 페이지에 붙어요.
+function setPen(on) {
+  if (!E.set) return;
+  if (!E.P) E.P = loadPen();
+  E.pen = !!on;
+  if (on) { E.sel = null; E.tsel = null; E.P.tool = 'draw'; }
+  renderTools(); renderStage(); renderProps();
+}
+const penPct = () => Math.round(E.P.o);
+function penProps() {
+  const P = E.P;
+  const sw = HL_COLORS.map((c) => `<button class="pen-sw${P.c === c.k ? ' on' : ''}" data-penc="${c.k}" aria-pressed="${P.c === c.k}" aria-label="${c.name}"><i style="background:${c.hex}"></i>${c.name}</button>`).join('');
+  const row = (key, label, val, min, max, step, unit) => `<div class="pp-sec"><div class="pen-lbl"><span class="pp-h">${label}</span><b data-penv="${key}">${val}${unit}</b></div>
+      <div class="pp-size pen-size"><button data-penstep="${key}-" aria-label="${label} 줄이기">−</button><input type="range" min="${min}" max="${max}" step="${step}" value="${val}" data-penr="${key}" aria-label="${label}"><button data-penstep="${key}+" aria-label="${label} 늘리기">+</button></div></div>`;
+  return `<div class="pp-sec pen-head"><span class="pen-title">${I.pen}형광펜</span><button class="btn go small-btn" data-pendone title="끝내기 (esc)">완료</button></div>
+    <div class="pp-sec"><span class="pp-h">색</span><div class="pen-sws">${sw}</div></div>
+    ${row('w', '굵기', P.w, HL_W.min, HL_W.max, 1, 'mm')}
+    ${row('o', '투명도', penPct(), HL_O.min, HL_O.max, 5, '%')}
+    <div class="pen-prev" id="penPrev" aria-hidden="true">${penPrevSVG()}</div>
+    <div class="pp-sec"><span class="pp-h">도구</span>
+      <div class="seg full" data-pentool><button data-v="draw" class="${P.tool !== 'erase' ? 'on' : ''}">${I.pen}그리기</button><button data-v="erase" class="${P.tool === 'erase' ? 'on' : ''}" title="지우개 (E)">${I.eraser}지우개</button></div>
+      <button class="btn wide" data-penclear>이 페이지 형광펜 모두 지우기</button></div>
+    <span class="muted small pen-help">Shift 를 누른 채 그리면 곧은 선이 돼요. 형광펜은 그린 악보에 붙어서, 악보를 옮기거나 크기를 바꾸면 같이 따라가요. PDF · 한글 · 인쇄에도 나와요.</span>`;
+}
+function penPrevSVG() {
+  const P = E.P;
+  const lines = [0, 1, 2, 3, 4].map((i) => `<line x1="12" x2="228" y1="${22 + i * 7}" y2="${22 + i * 7}" stroke="currentColor" stroke-width="1"/>`).join('');
+  const w = Math.max(3, P.w * 2.2); // 미리보기: 1mm ≈ 2.2px
+  return `<svg width="240" height="72" viewBox="0 0 240 72">${lines}<path d="M26 36 C 80 33, 160 39, 214 36" fill="none" stroke="${hlHex(P.c)}" stroke-width="${w}" stroke-linecap="round" stroke-opacity="${P.o / 100}"/></svg>`;
+}
+function wirePenProps() {
+  const upd = () => {
+    savePen(E.P);
+    const pv = $('#penPrev'); if (pv) pv.innerHTML = penPrevSVG();
+    const a = $('[data-penv="w"]'); if (a) a.textContent = E.P.w + 'mm';
+    const b = $('[data-penv="o"]'); if (b) b.textContent = penPct() + '%';
+    $$('#stProps [data-penr]').forEach((r) => { r.value = r.dataset.penr === 'w' ? E.P.w : E.P.o; });
+    updatePenCursor();
+  };
+  $$('#stProps [data-penr]').forEach((r) => r.addEventListener('input', () => { E.P[r.dataset.penr] = Number(r.value); upd(); }));
+  $('#stProps').onclick = (e) => {
+    const c = e.target.closest('[data-penc]')?.dataset.penc;
+    if (c) { E.P.c = c; E.P.tool = 'draw'; savePen(E.P); renderProps(); updatePenCursor(); return; }
+    const st = e.target.closest('[data-penstep]')?.dataset.penstep;
+    if (st) {
+      const key = st[0], dir = st.endsWith('+') ? 1 : -1;
+      if (key === 'w') E.P.w = clamp(E.P.w + dir, HL_W.min, HL_W.max);
+      else E.P.o = clamp(E.P.o + dir * 5, HL_O.min, HL_O.max);
+      upd(); return;
+    }
+    const tl = e.target.closest('[data-pentool] [data-v]')?.dataset.v;
+    if (tl) { E.P.tool = tl; renderProps(); updatePenCursor(); return; }
+    if (e.target.closest('[data-penclear]')) return clearPageHL();
+    if (e.target.closest('[data-pendone]')) return setPen(false);
+  };
+}
+function clearPageHL() {
+  const page = E.set.pages[E.page];
+  const n = (page.hl?.length || 0) + page.items.reduce((m, it) => m + (it.hl?.length || 0), 0);
+  if (!n) return toast('이 페이지에는 형광펜이 없어요');
+  commit((set) => {
+    const pg = set.pages[E.page];
+    delete pg.hl;
+    for (const it of pg.items) delete it.hl;
+  });
+  toast(`${E.page + 1}쪽의 형광펜 ${n}줄을 지웠어요`, { action: '되돌리기', onAction: undo });
+}
+// 펜 끝 동그라미 (굵기 · 색을 그대로 보여줘요)
+function penCursor() {
+  const d = document.createElement('div');
+  d.className = 'pen-cur';
+  d.hidden = true;
+  setTimeout(updatePenCursor, 0);
+  return d;
+}
+function updatePenCursor() {
+  const d = $('#stStage .pen-cur');
+  if (!d || !E.P) return;
+  const erase = E.P.tool === 'erase';
+  const px = Math.max(8, (erase ? Math.max(E.P.w, 6) : E.P.w) * K);
+  Object.assign(d.style, { width: px + 'px', height: px + 'px', marginLeft: -px / 2 + 'px', marginTop: -px / 2 + 'px',
+    background: erase ? 'transparent' : hlHex(E.P.c) + Math.round(E.P.o / 100 * 255).toString(16).padStart(2, '0') });
+  d.classList.toggle('erase', erase);
+}
+root.addEventListener('pointermove', (e) => {
+  if (!E.pen) return;
+  const pg = e.target.closest?.('#stStage .pg');
+  const d = $('#stStage .pen-cur');
+  if (!d) return;
+  if (!pg) { d.hidden = true; return; }
+  const r = pg.getBoundingClientRect();
+  d.hidden = false;
+  d.style.left = e.clientX - r.left + 'px';
+  d.style.top = e.clientY - r.top + 'px';
+});
+root.addEventListener('pointerleave', () => { const d = $('#stStage .pen-cur'); if (d) d.hidden = true; }, true);
+function itemAt(set, pi, p) {
+  const page = set.pages[pi];
+  for (let i = page.items.length - 1; i >= 0; i--) {
+    const it = page.items[i];
+    const pl = placeOf(set, it, pi);
+    const c = visRect(pl);
+    if (c && p.x >= c.x && p.y >= c.y && p.x <= c.x + c.w && p.y <= c.y + c.h && sheetOf(it.ref)) return { it, pl };
+  }
+  return null;
+}
+function penDown(e, pg) {
+  e.preventDefault();
+  if (!E.P) E.P = loadPen();
+  const r = pg.getBoundingClientRect();
+  const toMM = (ev) => ({ x: (ev.clientX - r.left) / K, y: (ev.clientY - r.top) / K });
+  const p0 = toMM(e);
+  if (E.P.tool === 'erase') return eraseDrag(p0, toMM);
+  const hit = itemAt(E.set, E.page, p0);
+  const P = { c: E.P.c, wMM: E.P.w, o: E.P.o / 100 };
+  let pts = [p0];
+  const { W, H } = paperOf(E.set);
+  const live = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  live.setAttribute('class', 'hl hl-live');
+  live.setAttribute('width', W * K); live.setAttribute('height', H * K);
+  live.setAttribute('viewBox', `0 0 ${W} ${H}`);
+  live.innerHTML = `<path fill="none" stroke="${hlHex(P.c)}" stroke-width="${P.wMM}" stroke-opacity="${P.o}" stroke-linecap="round" stroke-linejoin="round"/>`;
+  pg.append(live);
+  const path = live.firstChild;
+  path.setAttribute('d', pathD(pts));
+  const move = (ev) => {
+    const q = toMM(ev);
+    if (ev.shiftKey) {
+      // 곧은 선 (거의 가로 · 세로면 딱 맞춰요)
+      const dx = q.x - p0.x, dy = q.y - p0.y;
+      if (Math.abs(dy) < Math.abs(dx) * 0.14) q.y = p0.y; else if (Math.abs(dx) < Math.abs(dy) * 0.14) q.x = p0.x;
+      pts = [p0, q];
+    } else {
+      const L = pts[pts.length - 1];
+      if (Math.hypot(q.x - L.x, q.y - L.y) < 0.35) return;
+      pts.push(q);
+    }
+    path.setAttribute('d', pathD(pts));
+  };
+  const up = () => {
+    removeEventListener('pointermove', move);
+    removeEventListener('pointerup', up);
+    removeEventListener('pointercancel', up);
+    live.remove();
+    const st = makeStroke(pts, P, hit?.pl);
+    commit((set) => {
+      if (hit) { hit.it.hl = hit.it.hl || []; hit.it.hl.push(st); }
+      else { const pgp = set.pages[E.page]; pgp.hl = pgp.hl || []; pgp.hl.push(st); }
+    }, { render: false });
+    renderStage(); renderStrip();
+  };
+  addEventListener('pointermove', move);
+  addEventListener('pointerup', up);
+  addEventListener('pointercancel', up);
+}
+function eraseDrag(p0, toMM) {
+  const before = snapshot();
+  let changed = false;
+  const R = Math.max(E.P.w, 6) / 2;
+  const at = (p) => {
+    const page = E.set.pages[E.page];
+    const hits = hitStrokes(page, (it) => placeOf(E.set, it, E.page), p, R);
+    if (!hits.length) return;
+    if (!changed) { E.hist.push(before); if (E.hist.length > 80) E.hist.shift(); E.fut = []; changed = true; }
+    // 뒤에서부터 지워요 (번호가 밀리지 않게)
+    hits.sort((a, b) => b.idx - a.idx);
+    for (const h of hits) {
+      const arr = h.owner ? h.owner.hl : page.hl;
+      arr.splice(h.idx, 1);
+      if (!arr.length) { if (h.owner) delete h.owner.hl; else delete page.hl; }
+    }
+    renderStage();
+    const cur = $('#stStage .pen-cur'); if (cur) cur.hidden = true;
+  };
+  at(p0);
+  const move = (ev) => at(toMM(ev));
+  const up = () => {
+    removeEventListener('pointermove', move);
+    removeEventListener('pointerup', up);
+    removeEventListener('pointercancel', up);
+    if (changed) { scheduleSave(); renderStrip(); }
+  };
+  addEventListener('pointermove', move);
+  addEventListener('pointerup', up);
+  addEventListener('pointercancel', up);
+}
+
 // ══════════════════════════════════════════════════════ 모드 전환 · 단축키
 async function loadSets() {
   const j = await api('/api/sets');
@@ -2437,6 +2640,7 @@ export async function setMode(mode) {
   $$('#modeSeg [data-mode]').forEach((b) => { const on = (b.dataset.mode === 'edit') === edit; b.classList.toggle('on', on); b.setAttribute('aria-selected', on); });
   root.hidden = !edit;
   if (!edit) {
+    E.pen = false;
     if (E.saving) saveNow();
     $('#pop').hidden = true;
     renderTop();
@@ -2479,6 +2683,12 @@ document.addEventListener('keydown', (e) => {
   if (typing) return;
   if (cmd && e.key.toLowerCase() === 'z') { e.preventDefault(); if (e.shiftKey) redo(); else undo(); return; }
   if (cmd && e.key.toLowerCase() === 'f') { e.preventDefault(); $('#stQ')?.focus(); return; }
+  // (1.5.0) 형광펜: H = 켜고 끄기, 켜져 있으면 esc · ⌫ = 끝내기(뒤로), E = 지우개
+  if (!cmd && !e.altKey && !e.isComposing && e.key.toLowerCase() === 'h' && E.set) { e.preventDefault(); setPen(!E.pen); return; }
+  if (E.pen) {
+    if (e.key === 'Escape' || (e.key === 'Backspace' && !cmd && !e.altKey)) { e.preventDefault(); setPen(false); return; }
+    if (!cmd && !e.altKey && e.key.toLowerCase() === 'e') { e.preventDefault(); E.P.tool = E.P.tool === 'erase' ? 'draw' : 'erase'; renderProps(); renderStage(); return; }
+  }
   if ((e.key === 'Delete' || e.key === 'Backspace') && E.sel) { e.preventDefault(); removeItem(E.sel); return; }
   if ((e.key === 'Delete' || e.key === 'Backspace') && E.tsel) { e.preventDefault(); removeText(E.tsel); return; }
   if (e.key === 'Escape' && (E.sel || E.tsel)) { E.sel = null; E.tsel = null; renderStage(); renderProps(); return; }

@@ -417,7 +417,7 @@ body.mode-edit .seg-icons { display: none; }
 /* 위쪽 도구가 한 줄에 들어가도록 (1.3.2: 틀 6가지) */
 .st-tools { gap: 10px; }
 .st-tools .seg button { padding: 0 7px; }
-@media (max-width: 1500px) { .st-addtx { padding: 0 8px; } .st-addtx span { display: none; } }
+@media (max-width: 1500px) { .st-addtx { padding: 0 8px; } .st-addtx span { display: none; } .st-tools { gap: 8px; } .st-tools .grp { gap: 5px; } .st-tools .seg button { padding: 0 6px; } }
 
 /* 이 페이지 틀 (1.3.3~): 쪽마다 곡 수를 다르게 */
 .pf-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; padding: 3px; border-radius: 10px; background: var(--sunken); }
@@ -441,3 +441,28 @@ body.mode-edit .seg-icons { display: none; }
 .hx-btns { display: flex; justify-content: flex-end; gap: 8px; }
 .hx-btns .btn svg { margin-right: 4px; }
 @media (max-width: 640px) { .hx-row { flex-direction: column; align-items: stretch; } .hx-paper { width: auto; } }
+
+/* 형광펜 (1.5.0) */
+.pg > svg.hl { position: absolute; left: 0; top: 0; pointer-events: none; overflow: visible; }
+.st-addtx.st-pen.on { background: var(--brand); border-color: var(--brand); color: #fff; }
+.st-stage.pen-mode .pg { cursor: none; touch-action: none; }
+.st-stage.pen-mode .pg * { pointer-events: none; }
+.st-stage.pen-mode .pg .slot.empty, .st-stage.pen-mode .pg .mz.empty { visibility: hidden; }
+.pen-cur { position: absolute; left: 0; top: 0; border-radius: 50%; pointer-events: none; z-index: 5;
+  box-shadow: 0 0 0 1.5px rgba(28,26,46,.85), 0 0 0 3px rgba(255,255,255,.9); }
+.pen-cur.erase { box-shadow: 0 0 0 1.5px rgba(28,26,46,.85), 0 0 0 3px rgba(255,255,255,.9), inset 0 0 0 999px rgba(255,255,255,.35); }
+.pen-head { flex-direction: row !important; align-items: center; justify-content: space-between; }
+.pen-title { display: flex; align-items: center; gap: 8px; font-size: 16px; font-weight: 800; }
+.pen-title svg { color: var(--brand); }
+.pen-sws { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; }
+.pen-sw { display: flex; flex-direction: column; align-items: center; gap: 6px; border: 0; background: none; padding: 2px 0; cursor: pointer; font: inherit; font-size: 12px; color: var(--muted); }
+.pen-sw i { width: 40px; height: 40px; border-radius: 12px; display: block; transition: transform .12s; }
+.pen-sw:hover i { transform: scale(1.06); }
+.pen-sw.on { color: var(--text); font-weight: 700; }
+.pen-sw.on i { box-shadow: 0 0 0 2px var(--panel), 0 0 0 4px var(--brand); }
+.pen-lbl { display: flex; justify-content: space-between; align-items: baseline; }
+.pen-lbl b { font-size: 13px; font-variant-numeric: tabular-nums; }
+.pen-prev { height: 72px; border-radius: 12px; background: #f7f6fb; color: #4a4760; display: flex; align-items: center; justify-content: center; overflow: hidden; }
+.pen-prev svg { display: block; }
+.seg.full[data-pentool] button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
+.pen-help { line-height: 1.65; }
